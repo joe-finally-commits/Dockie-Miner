@@ -10,7 +10,7 @@ Safety design:
     run as a command. Saving writes the config file atomically; the miner restarts itself.
   * No JavaScript, strict Content-Security-Policy, no framing.
 """
-import configparser, hmac, html, http.server, ipaddress, json, os, re, secrets, socket, sys, threading, time
+import configparser, hashlib, hmac, html, http.server, ipaddress, json, os, re, secrets, socket, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from moods import MOOD_WORDS, duration, human as short, long_duration, mood, odds, saying, words  # noqa: E402
 from eyes import svg_eyes  # noqa: E402
@@ -19,7 +19,8 @@ from urllib.parse import parse_qs
 CONF = os.environ.get("BTC_LOTTO_CONF", "/etc/btc-lotto/btc-lotto.ini")
 WEB_DIR = os.environ.get("BTC_LOTTO_WEB_DIR", "/var/lib/btc-lotto-web")
 PORT = int(os.environ.get("BTC_LOTTO_PORT", "80"))
-SESSION_HOURS = 24 * 30          # stay logged in on your phone for a month
+SESSION_HOURS = 24 * 30          # without "Remember me": a month, but forgotten when Dockie restarts
+REMEMBER_DAYS = 365              # with "Remember me": a year, and it survives restarts and updates
 MAX_BODY = 8192
 
 ADDR_RE = re.compile(r"^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$")
@@ -31,7 +32,43 @@ EXTRAS = {"off": "Never - home screen only", "5": "Every 5 minutes", "15": "Ever
 MODELS = {"epd2in13_V4": "Waveshare 2.13\" V4 (current)", "epd2in13_V3": "Waveshare 2.13\" V3 (older)"}
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 
-sessions = {}            # token -> {"exp": t, "csrf": str}
+sessions = {}            # sha256(token) -> {"exp": t, "csrf": str, "keep": bool}
+
+
+def skey(tok):
+    return hashlib.sha256(tok.encode()).hexdigest()
+
+
+def sessions_file():
+    return os.path.join(WEB_DIR, "sessions.json")
+
+
+def save_sessions():
+    """Only "Remember me" logins are written down, and only as a fingerprint of the cookie, so the
+    file alone can't be used to log in. Call with the lock held."""
+    now = time.time()
+    keep = {k: v for k, v in sessions.items() if v.get("keep") and v["exp"] > now}
+    try:
+        tmp = sessions_file() + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(keep, f)
+        os.replace(tmp, sessions_file())
+    except OSError:
+        pass
+
+
+def load_sessions():
+    try:
+        with open(sessions_file()) as f:
+            d = json.load(f)
+        now = time.time()
+        with lock:
+            for k, v in d.items():
+                if isinstance(v, dict) and v.get("exp", 0) > now and isinstance(v.get("csrf"), str) and len(k) == 64:
+                    sessions[k] = {"exp": float(v["exp"]), "csrf": v["csrf"], "keep": True}
+    except Exception:
+        pass
 fails = {"n": 0, "until": 0.0}
 lock = threading.Lock()
 
@@ -346,6 +383,8 @@ def login_page(msg=""):
 <input id="pin" name="pin" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="8" autofocus required>
 <p class="hint">It was on {n}'s screen when you first set it up. Forgotten it? On the Pi run:
 <code>sudo cat /var/lib/btc-lotto-web/pin</code></p>
+<label class="check"><input type="checkbox" name="remember" value="yes" checked>Remember me on this device</label>
+<p class="hint">Stays logged in for a year, even when {n} restarts or updates. Untick it on a shared computer.</p>
 <button>Unlock</button></form></div>"""
     return page("Log in", body)
 
@@ -696,10 +735,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             k, _, v = part.strip().partition("=")
             if k == "lotto" and v:
                 with lock:
-                    s = sessions.get(v)
+                    s = sessions.get(skey(v))
                     if s and s["exp"] > time.time():
                         return v, s
-                    sessions.pop(v, None)
+                    if sessions.pop(skey(v), {}).get("keep"):
+                        save_sessions()
         return None, None
 
     def form(self):
@@ -749,10 +789,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     fails.update(n=0, until=0.0)
                     for k in [k for k, v in sessions.items() if v["exp"] < now]:
                         sessions.pop(k)
-                    sessions[tok] = {"exp": now + SESSION_HOURS * 3600, "csrf": csrf}
+                    remember = (f.get("remember") or [""])[0] == "yes"
+                    life = REMEMBER_DAYS * 86400 if remember else SESSION_HOURS * 3600
+                    sessions[skey(tok)] = {"exp": now + life, "csrf": csrf, "keep": remember}
+                    save_sessions()
                 ask_for_update_check(force=True)
                 return self.send(303, "", {"Location": "/",
-                    "Set-Cookie": f"lotto={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_HOURS * 3600}"})
+                    "Set-Cookie": f"lotto={tok}; HttpOnly; SameSite=Strict; Path=/" + (f"; Max-Age={life}" if remember else "")})
             with lock:
                 fails["n"] += 1
                 if fails["n"] >= 5:
@@ -766,7 +809,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(403, "Form expired - go back and reload the page.", ctype="text/plain; charset=utf-8")
         if path == "/logout":
             with lock:
-                sessions.pop(tok, None)
+                sessions.pop(skey(tok), None)
+                save_sessions()
             return self.send(303, "", {"Location": "/", "Set-Cookie": "lotto=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict"})
         if path == "/rotate":
             c = load_cfg()
@@ -797,8 +841,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if clean["new_pin"]:
                 set_pin(clean["new_pin"])
                 with lock:                       # new PIN logs everyone else out
-                    for k in [k for k in sessions if k != tok]:
+                    for k in [k for k in sessions if k != skey(tok)]:
                         sessions.pop(k)
+                    save_sessions()
             return self.send(303, "", {"Location": "/settings?saved=1"})
         self.send(404, "Not found", ctype="text/plain; charset=utf-8")
 
@@ -818,6 +863,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 def main():
     get_pin()
+    load_sessions()
     try:
         srv = Server(("::", PORT), Handler)
     except OSError:

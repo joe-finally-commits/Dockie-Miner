@@ -157,6 +157,38 @@ try:
     check(r.status in (404, 400), "no file paths served")
 finally:
     srv.terminate()
+
+# --- "Remember me": survives a restart of the web page; without it, it doesn't ---
+def start():
+    p_ = subprocess.Popen([sys.executable, os.path.join(HERE, "..", "web.py")], env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    time.sleep(1.5); return p_
+srv.wait(); srv = start()
+try:
+    PIN = open(os.path.join(d, "web", "pin")).read().strip()
+    r, b = req("GET", "/")
+    check('name="remember" value="yes" checked' in b, "login page has a 'Remember me' box, ticked")
+    r, _ = req("POST", "/login", {"pin": PIN, "remember": "yes"})
+    keep = (r.getheader("Set-Cookie") or "").split(";")[0]
+    check("Max-Age=31536000" in (r.getheader("Set-Cookie") or ""), "'Remember me' cookie lasts a year")
+    r, _ = req("POST", "/login", {"pin": PIN})
+    brief = (r.getheader("Set-Cookie") or "").split(";")[0]
+    check("Max-Age" not in (r.getheader("Set-Cookie") or ""), "without it, the cookie ends when the browser closes")
+    sf = os.path.join(d, "web", "sessions.json")
+    check(os.stat(sf).st_mode & 0o777 == 0o600 and keep.split("=", 1)[1] not in open(sf).read() and len(json.load(open(sf))) == 1,
+          "remembered logins are stored privately, as fingerprints only")
+finally:
+    srv.terminate(); srv.wait()
+srv = start()
+try:
+    r, b = req("GET", "/", cookie=keep)
+    check("Rotate the screen" in b, "'Remember me' login still works after Dockie restarts")
+    r, b = req("GET", "/", cookie=brief)
+    check("Unlock" in b, "a login without it is forgotten on restart")
+    csrf = re.search(r'name="csrf" value="([^"]+)"', req("GET", "/", cookie=keep)[1]).group(1)
+    req("POST", "/logout", {"csrf": csrf}, cookie=keep)
+    check(json.load(open(sf)) == {}, "logging out forgets the remembered login")
+finally:
+    srv.terminate()
 # the win box turns green when a block is found
 web.CONF = conf
 web.read_stats = lambda c: {"connected": True, "time": time.time(), "block_found": True, "block_when": time.time(),

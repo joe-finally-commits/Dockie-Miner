@@ -9,10 +9,20 @@ CDIR=/etc/btc-lotto
 CONF=$CDIR/btc-lotto.ini
 
 echo "==> Installing packages"
-apt-get update -qq
-apt-get install -y -qq python3 python3-pil python3-spidev python3-gpiozero python3-rpi.gpio python3-lgpio \
-  fonts-dejavu-core git avahi-daemon unattended-upgrades >/dev/null \
-  || apt-get install -y python3 python3-pil python3-spidev python3-gpiozero fonts-dejavu-core git avahi-daemon
+PKGS="python3 python3-pil python3-spidev python3-gpiozero fonts-dejavu-core git avahi-daemon unattended-upgrades"
+# when the updater runs this and everything is already there, leave apt alone: it may be busy with
+# the Pi's own security updates, and a busy or offline apt must never make an update fail
+if [ "${BTC_LOTTO_UNATTENDED:-}" = 1 ] && dpkg -s $PKGS >/dev/null 2>&1; then
+  echo "    (already installed)"
+else
+  for try in 1 2 3; do
+    apt-get update -qq || true
+    if apt-get install -y -qq $PKGS python3-rpi.gpio python3-lgpio >/dev/null 2>&1 \
+       || apt-get install -y -qq $PKGS >/dev/null; then break; fi
+    [ "$try" = 3 ] && { echo "Couldn't install packages (is apt busy or the internet down?)"; exit 1; }
+    echo "    apt is busy - trying again in a minute"; sleep 60
+  done
+fi
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true    # makes http://<name>.local work
 
 echo "==> Turning on SPI (the screen's connection)"
