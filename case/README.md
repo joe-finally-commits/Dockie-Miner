@@ -11,6 +11,7 @@ Pi Zero 2 W + Waveshare 2.13" e-Paper HAT (the Pwnagotchi screen) in a 112 x 48 
 Hinge pins: two 49 mm pieces of **1.75 mm filament**, pushed down through each corner post and door knuckles before the roof goes on.
 
 Mounting: the Pi + HAT stack screws (M2.5 self-tapping, ~16 mm, through the Pi, an 11 mm standoff and the HAT) into four posts on the inside of the window wall, screen facing out. Double-sided foam tape also works.
+(Bodies printed before 20 Dec 2026 came out **without** those four posts because of a design bug. Fixed now.)
 Power: use a **right-angle (90°) micro-USB** cable; there is 13 mm under the board. The cable runs along the floor and out through the notch under the doors.
 Heat: fit a small heatsink (≤ 6 mm tall) on the Pi's chip; vents are in the roof, back wall and floor.
 
@@ -28,3 +29,27 @@ unchanged, so only the body needs reprinting.
   USB-to-2-pin-male cable (e.g. Delock 85401) → fan plug. Red = 5V, black = ground.
 * Other fan sizes: `openscad -D 'part="body"' -D fan=25 -o body-fan25.stl btc-container.scad`
   (25 mm fans use 20 mm hole spacing; the back wall fits up to 40 mm).
+
+## High-cube version: slide-in sled, cables out the bottom (recommended)
+`body-tall.stl` (or `body-tall-fan30.stl` with a fan) + `sled.stl`. **The same roof and doors fit.**
+
+* 12 mm taller (62 mm), like a real "high-cube" container. The doors stay where they were, with a
+  taller panel above them.
+* **25 mm under the Pi**, so ordinary straight micro-USB plugs fit, ports facing down.
+* **Slide-in sled:** screw the Pi + screen stack onto `sled.stl` at the table (M2.5 screws through
+  the Pi, the 11 mm standoffs and the HAT into the sled's 4 posts, screen facing the sled). Then
+  slide the sled down the two grooves inside the window wall. The roof's rim stops it lifting out.
+* **Power:** the cable runs along the floor and out under the doors (as before) **or** through a
+  new low slot in the closed end.
+* **Fan (body-tall-fan30):** a 30 mm fan sits on a bracket 2 mm behind the Pi instead of on the
+  back wall. Screw it on the Pi side of the bracket, sticker facing the Pi so it blows onto it.
+  Cables pass under the bracket.
+* **Hinge pins:** cut them **61 mm** long (the posts are taller).
+* The Pi now sits ports-down, so the picture is upside down at first: press **Rotate the screen 180°**
+  on Dockie's web page.
+
+Print: body upright, no supports. Sled flat, posts up.
+Re-export: `openscad -D 'part="body"' -D tall=1 [-D fan=30] -o body-tall.stl btc-container.scad`
+and `openscad -D 'part="sled"' -D tall=1 -o sled.stl btc-container.scad`.
+
+![tall](preview-tall.png)

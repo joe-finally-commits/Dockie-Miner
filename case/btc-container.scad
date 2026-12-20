@@ -2,14 +2,20 @@
 // (the screen Pwnagotchi uses). Screen looks out through a window in one long side;
 // two cargo doors at the back really open on 1.75 mm filament hinge pins; lift-off roof.
 // Render a part:  openscad -D 'part="body"' -o body.stl btc-container.scad
-//   part = "body" | "roof" | "door_left" | "door_right" | "all" (preview)
+//   part = "body" | "roof" | "door_left" | "door_right" | "sled" | "all" (preview)
+// Tall, slide-in version (same roof and doors):
+//   openscad -D 'part="body"' -D tall=1 -o body-tall.stl btc-container.scad
+//   openscad -D 'part="sled"' -D tall=1 -o sled.stl btc-container.scad
 part = "all";
 $fn = 40;
 
 // ---------- sizes (mm). Ratio matches a real 20 ft ISO container ----------
 L  = 112;      // length
 W  = 48;       // width
-Hb = 50;       // body height (roof adds 2)
+Hb = 50;       // height the doors are built for (roof adds 2)
+tall = 0;      // 1 = "high-cube": 12 mm taller, 25 mm under the Pi for straight USB plugs, slide-in sled
+extra_h = tall ? 12 : 0;     // extra wall height above the doors (roof and doors are unchanged)
+Ht = Hb + extra_h;           // actual body height
 RT = 2;        // roof thickness
 wall = 2;      // wall thickness
 rec  = 1;      // walls sit this far in from the frame (room for corrugation)
@@ -23,7 +29,7 @@ endf = 2;      // door-end frame plate thickness (doors close against it)
 // ---------- the Pi + screen ----------
 board = [65, 30.5];          // Pi Zero / HAT outline (x along container, z up)
 bx0 = 30;                    // board left edge (x), SD card end
-bz0 = floor_t + 13;          // board bottom edge: 13 mm under it for an angled USB plug
+bz0 = floor_t + (tall ? 25 : 13);   // board bottom edge: room under it for the USB plugs
 holes = [[3.5,3.5],[61.5,3.5],[3.5,27],[61.5,27]];  // M2.5 holes (Pi Zero = HAT)
 post_len = 1.8;              // standoff from wall to HAT face (the glass panel's thickness)
 win = [50, 25];              // screen window (active area is 48.6 x 23.7)
@@ -31,7 +37,21 @@ win_dx = 0; win_dz = 0;      // nudge the window if your panel sits off-centre
 fan = 0;                     // 0 = no fan; 30 (or 25/40) = fan mount on the back wall, behind the Pi
 fan_holes = fan == 25 ? 20 : fan == 40 ? 32 : 24;   // screw-hole spacing (30 mm fans: 24 mm)
 fan_x = bx0 + board[0]/2;    // fan centre along the container (behind the middle of the Pi)
-fan_z = (rail_b + Hb - rail_t)/2;
+fan_z = (rail_b + Ht - rail_t)/2;
+// slide-in sled (tall version): the Pi + HAT screw onto a plate outside the case; the plate slides
+// down two grooves on the inside of the screen wall and the roof rim stops it lifting out
+sled_t = 1.6;                // plate thickness
+sled_x0 = bx0 - 6;           // plate ends (x)
+sled_x1 = bx0 + board[0] + 6;
+sled_top = bz0 + board[1];   // plate top (just under the roof rim)
+slot_c = 0.4;                // clearance in the grooves
+// high-cube fan: instead of the back wall, the fan sits on a bracket right behind the Pi
+pi_back = rec + wall + sled_t + post_len + 1.6 + 11 + 1.2;   // back of the Pi (HAT, header, Pi board)
+fan_depth = 10;              // most 30 mm fans are 10 mm thick (7 mm ones fit too)
+fan_gap = 2;                 // air gap between the fan and the Pi
+br_t = 2;                    // bracket plate thickness
+br_y = pi_back + fan_gap + fan_depth;          // front face of the bracket plate
+br_z = bz0 + board[1]/2;     // fan centre height = middle of the Pi
 // Pi Zero ports on the bottom edge, from the SD end: mini-HDMI 12.4, USB 41.4, PWR 54
 
 // ---------- hinges ----------
@@ -70,36 +90,33 @@ module casting_holes(px, py, z) {
     translate([o[0] - 1.2, o[1], z + 1.2]) cube([2.4, 0.61, 1.6]);
 }
 
-module body() {
+module body_shell() {
   difference() {
     union() {
       // walls + floor (inset by rec)
-      translate([rec, rec, 0]) cube([L - rec - door_t, W - 2*rec, Hb]);
+      translate([rec, rec, 0]) cube([L - rec - door_t, W - 2*rec, Ht]);
       // corner posts
-      for (px = [0, L - post], py = [0, W - post]) translate([px, py, 0]) cube([post, post, Hb]);
+      for (px = [0, L - post], py = [0, W - post]) translate([px, py, 0]) cube([post, post, Ht]);
       // bottom and top side rails
       for (py = [0, W - 3]) {
         translate([0, py, 0]) cube([L - door_t, 3, rail_b]);
-        translate([0, py, Hb - rail_t]) cube([L - door_t, 3, rail_t]);
+        translate([0, py, Ht - rail_t]) cube([L - door_t, 3, rail_t]);
       }
       // closed-end rails
       translate([0, 0, 0]) cube([3, W, rail_b]);
-      translate([0, 0, Hb - rail_t]) cube([3, W, rail_t]);
+      translate([0, 0, Ht - rail_t]) cube([3, W, rail_t]);
       // door-end sill and header (doors sit between the posts, in front of these)
       translate([L - door_t - endf, 0, 0]) cube([endf + door_t, W, rail_b]);
-      translate([L - door_t - endf, 0, Hb - rail_t - 1]) cube([endf + door_t, W, rail_t + 1]);
+      translate([L - door_t - endf, 0, Hb - rail_t - 1]) cube([endf + door_t, W, rail_t + 1 + extra_h]);   // header (taller on high-cube)
       // corrugation
-      ribs_x(post, L - post, rail_b, Hb - rail_t, rec, -1);
-      ribs_x(post, L - post, rail_b, Hb - rail_t, W - rec, +1);
-      ribs_end(post, W - post, rail_b, Hb - rail_t);
+      ribs_x(post, L - post, rail_b, Ht - rail_t, rec, -1);
+      ribs_x(post, L - post, rail_b, Ht - rail_t, W - rec, +1);
+      ribs_end(post, W - post, rail_b, Ht - rail_t);
       // hinge knuckles on the posts (the "post" bands)
-      for (yy = [post, W - post]) translate([ax_x, yy, 0]) cylinder(r = kn_r, h = Hb);
-      // standoffs for the Pi + HAT stack on the inside of the screen wall
-      for (h = holes) translate([bx0 + h[0], rec + wall - 0.01, bz0 + h[1]])
-        rotate([-90, 0, 0]) cylinder(d = 6, h = post_len);
+      for (yy = [post, W - post]) translate([ax_x, yy, 0]) cylinder(r = kn_r, h = Ht);
     }
     // hollow inside
-    translate([rec + wall, rec + wall, floor_t]) cube([L - 2*(rec + wall) - door_t - endf + rec + wall - 0.01, W - 2*(rec + wall), Hb]);
+    translate([rec + wall, rec + wall, floor_t]) cube([L - 2*(rec + wall) - door_t - endf + rec + wall - 0.01, W - 2*(rec + wall), Ht]);
     // door opening through the door-end frame
     translate([L - door_t - endf - 0.5, post + 1.5, rail_b]) cube([endf + 1, W - 2*post - 3, Hb - rail_t - 1 - rail_b]);
     // room for the doors themselves (between the posts)
@@ -107,7 +124,7 @@ module body() {
     // clear the door knuckles' swing in the door bands, and the hinge pin holes
     for (yy = [post, W - post]) {
       for (b = door_bands) translate([ax_x, yy, b[0] - 0.4]) cylinder(r = cut_r, h = b[1] - b[0] + 0.8);
-      translate([ax_x, yy, -1]) cylinder(d = pin_d, h = Hb + 2);
+      translate([ax_x, yy, -1]) cylinder(d = pin_d, h = Ht + 2);
     }
     // screen window (+ a small outside chamfer so it looks set in)
     translate([bx0 + board[0]/2 + win_dx, -1, bz0 + board[1]/2 + win_dz]) {
@@ -116,14 +133,15 @@ module body() {
         linear_extrude(2.5, scale = [(win[0] + 3)/win[0], (win[1] + 3)/win[1]]) square(win, center = true);
     }
     // screw holes in the standoffs (M2.5 self-tapping)
-    for (h = holes) translate([bx0 + h[0], rec + 0.5, bz0 + h[1]]) rotate([-90, 0, 0]) cylinder(d = 2.2, h = 10);
+    // high-cube: a second way out for the power cable, low in the closed end
+    if (tall) translate([-1, W/2 - 3.5, floor_t]) cube([rec + wall + 2, 7, 5]);
     // cable notch through the door sill (cable runs out between the doors)
     translate([L - door_t - endf - 1, W/2 - 3.5, floor_t - 0.01]) cube([endf + door_t + 2, 7, rail_b]);
     // vents: slots in the back wall between the ribs, and in the floor under the Pi
-    for (x = [post + 6 : 6 : L - post - 8]) if (x > bx0 && x < bx0 + board[0] && (fan == 0 || abs(x + 0.8 - fan_x) > fan/2 + 1))
-      translate([x, W - rec - wall - 1, rail_b + 6]) cube([1.6, wall + 3, Hb - rail_b - rail_t - 12]);
+    for (x = [post + 6 : 6 : L - post - 8]) if (x > bx0 && x < bx0 + board[0] && (fan == 0 || tall || abs(x + 0.8 - fan_x) > fan/2 + 1))
+      translate([x, W - rec - wall - 1, rail_b + 6]) cube([1.6, wall + 3, Ht - rail_b - rail_t - 12]);
     // fan mount: a round grille of upright slots (prints without supports) + 4 screw holes
-    if (fan > 0) {
+    if (fan > 0 && !tall) {
       intersection() {
         for (x = [-fan/2 : 3.5 : fan/2]) translate([fan_x + x - 1, W - rec - wall - 1, fan_z - fan/2]) cube([2, wall + 3, fan]);
         translate([fan_x, W - rec - wall - 1, fan_z]) rotate([-90, 0, 0]) cylinder(d = fan - 3, h = wall + 3);
@@ -132,9 +150,42 @@ module body() {
         translate([fan_x + dx*fan_holes/2, W - rec - wall - 1, fan_z + dz*fan_holes/2]) rotate([-90, 0, 0]) cylinder(d = 3.3, h = wall + 3);
     }
     for (x = [bx0 + 5 : 5 : bx0 + board[0] - 5])
-      translate([x, rec + wall + 18, -1]) cube([2, 16, floor_t + 2]);
+      translate([x, rec + wall + 18, -1]) cube([2, (tall && fan > 0) ? br_y - (rec + wall + 18) - 1 : 16, floor_t + 2]);
     // corner castings: oval holes
-    for (px = [0, L - post], py = [0, W - post], z = [0, Hb - 4]) casting_holes(px, py, z);
+    for (px = [0, L - post], py = [0, W - post], z = [0, Ht - 4]) casting_holes(px, py, z);
+  }
+}
+
+// things standing inside the box; added after the hollowing so it can't cut them away
+module inside_parts() {
+      // standoffs for the Pi + HAT stack on the inside of the screen wall
+      if (!tall) for (h = holes) translate([bx0 + h[0], rec + wall - 0.01, bz0 + h[1]])
+        rotate([-90, 0, 0]) cylinder(d = 6, h = post_len);
+      // grooves for the slide-in sled: an L-shaped guide at each end of the plate
+      if (tall) for (side = [0, 1]) {
+        gx = side == 0 ? sled_x0 - slot_c - 2.5 : sled_x1 + slot_c;
+        lx = side == 0 ? sled_x0 - slot_c : sled_x1 - 2.5;
+        gy = rec + wall - 0.01;
+        translate([gx, gy, floor_t - 0.01]) cube([2.5, sled_t + slot_c + 1.6, sled_top + 0.5 - floor_t]);
+        translate([lx, gy + sled_t + slot_c, floor_t - 0.01]) cube([2.5 + slot_c, 1.6, sled_top + 0.5 - floor_t]);
+      }
+      if (tall && fan > 0) difference() {        // fan bracket: a plate standing on the floor
+        translate([fan_x - fan/2 - 2, br_y, floor_t - 0.01]) cube([fan + 4, br_t, br_z + fan/2 + 1 - floor_t]);
+        intersection() {                         // round grille of upright slots (no supports)
+          for (x = [-fan/2 : 3.5 : fan/2]) translate([fan_x + x - 1, br_y - 1, br_z - fan/2]) cube([2, br_t + 2, fan]);
+          translate([fan_x, br_y - 1, br_z]) rotate([-90, 0, 0]) cylinder(d = fan - 3, h = br_t + 2);
+        }
+        for (dx = [-1, 1], dz = [-1, 1])
+          translate([fan_x + dx*fan_holes/2, br_y - 1, br_z + dz*fan_holes/2]) rotate([-90, 0, 0]) cylinder(d = 3.3, h = br_t + 2);
+        // a gap at the bottom so the cables can pass under it
+        translate([fan_x - fan/2 + 1, br_y - 1, floor_t - 0.1]) cube([fan - 2, br_t + 2, 8]);
+      }
+}
+
+module body() {
+  difference() {
+    union() { body_shell(); inside_parts(); }
+    if (!tall) for (h = holes) translate([bx0 + h[0], rec + 0.5, bz0 + h[1]]) rotate([-90, 0, 0]) cylinder(d = 2.2, h = 10);
   }
 }
 
@@ -182,15 +233,33 @@ module door(right = false) {   // modelled closed, in place, for the LEFT (y = p
     translate([L - door_t - 1, W/2 - 3.5, door_z0 - 1]) cube([door_t + 3, 7, 3.2]);
   }
 }
+module sled() {   // modelled in place; printed lying flat (part="sled")
+  difference() {
+    union() {
+      translate([sled_x0, rec + wall, floor_t]) cube([sled_x1 - sled_x0, sled_t, sled_top - floor_t]);
+      // the same 4 standoffs the old body had, now on the plate
+      for (h = holes) translate([bx0 + h[0], rec + wall + sled_t - 0.01, bz0 + h[1]])
+        rotate([-90, 0, 0]) cylinder(d = 6, h = post_len);
+    }
+    // window for the screen, open at the top (a thin bar above it would just snap)
+    translate([bx0 + board[0]/2 + win_dx - win[0]/2 - 1, rec + wall - 1, bz0 + board[1]/2 + win_dz - win[1]/2 - 1])
+      cube([win[0] + 2, sled_t + 2, sled_top + 10]);
+    // M2.5 self-tapping screw holes through the standoffs
+    for (h = holes) translate([bx0 + h[0], rec + wall - 1, bz0 + h[1]]) rotate([-90, 0, 0]) cylinder(d = 2.2, h = 10);
+  }
+}
+
 module door_right() { translate([0, W, 0]) mirror([0, 1, 0]) door(); }
 
 if (part == "body") body();
 else if (part == "roof") roof();
 else if (part == "door_left")  translate([-(L - door_t), -post, -door_z0]) door();          // print standing up
+else if (part == "sled") rotate([90, 0, 0]) translate([-sled_x0, -(rec + wall), -floor_t]) sled();   // flat, standoffs up
 else if (part == "door_right") translate([-(L - door_t), -(W - post), -door_z0]) door_right();
 else {
   color("#c0502e") body();
-  color("#a8432a") translate([0, 0, Hb + RT]) mirror([0, 0, 1]) roof();
+  color("#a8432a") translate([0, 0, Ht + RT]) mirror([0, 0, 1]) roof();
+  if (tall) color("#e0c060") sled();
   color("#b5482b") { door(); door_right(); }
-  %translate([bx0, rec + wall + post_len, bz0]) cube([board[0], 15, board[1]]);
+  %translate([bx0, rec + wall + post_len + (tall ? sled_t : 0), bz0]) cube([board[0], 15, board[1]]);
 }
