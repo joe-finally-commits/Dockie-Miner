@@ -299,117 +299,269 @@ def validate(form):
 
 # ---------------- pages ----------------
 CSS = """
-:root{--bg:#f3efe8;--card:#fff;--ink:#1f1c17;--muted:#6d665a;--line:#e3dccf;--accent:#d9622b;--accent-ink:#fff;
---eink:#e8e6de;--eink-ink:#191919;--good:#2e7d32;--warn:#b26a00;--bad:#b3261e;--field:#fff;--field-line:#cfc6b5;
---okbg:#e6f3e7;--errbg:#fbe7e4}
-@media(prefers-color-scheme:dark){:root{--bg:#14120e;--card:#1f1c16;--ink:#eee8dc;--muted:#a59d8e;
---line:#363026;--eink:#d9d6cc;--field:#17150f;--field-line:#4a4436;--okbg:#1d3320;--errbg:#3d1d18;--good:#7cc47f;--warn:#e0a24a;--bad:#f08a80}}
+:root{--bg:#f4f1ea;--card:#fffdf8;--ink:#1c1915;--muted:#6b6457;--faint:#a39a8b;--line:#e6decf;
+--accent:#d9622b;--accent-ink:#fff;--soft:rgba(217,98,43,.10);--eink:#e9e7df;--eink-ink:#161616;
+--good:#2f8a47;--warn:#a86808;--bad:#c2372a;--field:#fff;--field-line:#d3c9b6;--okbg:#e5f2e7;--errbg:#fbe6e2;
+--track:#ebe3d5;--slab:#1c1915;--slab-ink:#f6f1e7;--slab-muted:#a8a091;--slab-line:#3a352c;--shadow:none}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0e0b;--card:#1a1813;--ink:#f2ede3;--muted:#a69e8f;--faint:#6f685c;
+--line:#2d2920;--accent:#ef7a3f;--soft:rgba(239,122,63,.13);--eink:#dcd9cf;--field:#13120e;--field-line:#3f3a2f;
+--okbg:#17301d;--errbg:#3a1a15;--good:#6fc483;--warn:#e7a447;--bad:#f0877b;--track:#2a261e;
+--slab:#e9e5d9;--slab-ink:#161512;--slab-muted:#5f594d;--slab-line:#cfc8b8}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
+body{margin:0;color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+background:var(--bg) radial-gradient(var(--line) 1px,transparent 1.2px) 0 0/22px 22px;min-height:100vh}
+main{max-width:1180px;margin:0 auto;padding:14px 16px 44px}
+main.narrow{max-width:440px;padding-top:7vh}
 a{color:var(--accent)}
-.top{display:flex;align-items:center;gap:8px;margin:4px 0 14px}
-.brand{font-weight:800;font-size:19px;margin-right:auto;display:flex;align-items:center;gap:8px}
-.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
-.tabs a{padding:6px 14px;border-radius:999px;text-decoration:none;color:var(--muted);font-weight:600;font-size:14px}
-.tabs a.on{background:var(--ink);color:var(--bg)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
-.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
-.eink{background:var(--eink);color:var(--eink-ink);border-radius:10px;padding:14px 16px;border:6px solid #2a2a2a;
-box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
-.eink .row1{display:flex;justify-content:space-between;font:700 13px ui-monospace,Menlo,Consolas,monospace;
-border-bottom:1.5px solid #191919;padding-bottom:4px}
-.eink .mid{display:flex;align-items:center;gap:12px;padding:10px 0 6px}
-.eink .face{flex:none;width:clamp(110px,32vw,150px)}.eink .face svg{display:block;width:100%;height:auto;fill:#191919;color:#191919}.eink .face .w{fill:var(--eink)}
+h1{font-size:clamp(24px,4vw,30px);letter-spacing:-.02em;margin:0;line-height:1.1}
+
+/* header */
+.top{display:flex;align-items:center;gap:10px;margin:2px 0 18px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.01em;margin-right:auto;display:flex;align-items:center;gap:10px;min-width:0}
+.logo{flex:none;width:38px;height:28px;border-radius:9px;background:var(--ink);display:grid;place-items:center}
+.logo svg{width:24px;height:16px;fill:var(--bg);transform-origin:50% 50%;animation:blink 7s infinite}
+.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
+.tabs a{padding:7px 16px;border-radius:999px;text-decoration:none;color:var(--muted);font-weight:650;font-size:14px;transition:background .2s,color .2s}
+.tabs a:hover{color:var(--ink)}.tabs a.on{background:var(--ink);color:var(--bg)}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:650;padding:5px 11px;border-radius:999px;
+background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.chip.good{color:var(--good)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}.chip.off{color:var(--muted)}
+
+/* cards, sections */
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 16px}
+.card h2,.sec,.lab{font:600 11px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.sec{margin:26px 2px 12px;display:flex;align-items:center;gap:12px}.sec::after{content:"";flex:1;height:1px;background:var(--line)}
+.lab{margin:0}
+.muted{color:var(--muted);font-size:14px}.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:start}
+.layout>div{min-width:0}
+@media(min-width:980px){.layout{grid-template-columns:minmax(340px,400px) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:22px}
+.mainc{grid-column:2;grid-row:1/span 2}.tail{grid-column:1;grid-row:2}}
+.two{display:grid;gap:16px}.two>.card{margin:0}
+@media(min-width:700px){.two{grid-template-columns:1fr 1fr}}
+.two+.card,.two+.two{margin-top:16px}
+
+/* the slab: one inverted panel per page, holding the one big number */
+.slab{position:relative;overflow:hidden;background:var(--slab);color:var(--slab-ink);border-radius:18px;padding:22px 22px 0;margin:0 0 16px}
+.slab .lab{color:var(--slab-muted);display:flex;align-items:center;gap:9px}
+.sg{display:grid;gap:22px 36px;align-items:end}
+@media(min-width:760px){.sg{grid-template-columns:auto minmax(0,1fr)}}
+.fig{font-weight:800;font-size:clamp(60px,10vw,104px);letter-spacing:-.05em;line-height:.9;margin:16px 0 10px;white-space:nowrap}
+.fig .u{font-size:.3em;letter-spacing:0;margin-left:8px;color:var(--accent);font-weight:750}
+.sub{color:var(--slab-muted);font-size:15px;max-width:34ch}
+.sr{min-width:0;padding-bottom:4px}
+.share{display:flex;gap:3px;margin-top:12px}
+.share div{min-width:0;flex-basis:0}
+.share i{display:block;height:16px;border-radius:3px;background:var(--slab-ink)}
+.share div:first-child i{background:var(--accent)}
+.share b{display:block;font-size:13px;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share small{display:block;color:var(--slab-muted);font-size:12px}
+.slab .meter{background:var(--slab-line)}.slab .meter b{background:var(--slab-ink)}
+.slab .mrow{color:var(--slab-muted)}.slab .mrow strong{color:var(--slab-ink)}
+.slab .meters{display:grid;gap:16px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:22px -22px 0;border-top:1px solid var(--slab-line)}
+@media(min-width:760px){.facts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.facts div{padding:14px 22px;border-right:1px solid var(--slab-line);border-bottom:1px solid var(--slab-line);min-width:0}
+.facts span{display:block;font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--slab-muted)}
+.facts b{display:block;font-size:19px;font-weight:750;letter-spacing:-.01em;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facts small{display:block;color:var(--slab-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ticker{margin:0 -22px;padding:9px 0;overflow:hidden;white-space:nowrap;font:11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--slab-muted);
+-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.ticker span{display:inline-block;padding-left:22px;animation:ticker 70s linear infinite}
+.ticker em{font-style:normal;color:var(--accent)}
+.nofacts{height:22px}
+
+/* live dot */
+.dot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:currentColor}
+.dot.good{background:var(--good);color:var(--good)}.dot.warn{background:var(--warn);color:var(--warn)}.dot.bad{background:var(--bad);color:var(--bad)}
+.dot.off{background:var(--faint);color:var(--faint)}
+.dot.pulse{animation:pulse 2s infinite}
+.status{margin:12px 4px 18px;font-weight:650;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+
+/* stat tiles */
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 16px}
+@media(min-width:760px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.tile span{display:block;font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.tile b{font-size:21px;display:block;overflow-wrap:anywhere;font-weight:750;letter-spacing:-.015em;margin-top:6px}
+.card .tile b{font-size:18px}
+.tile small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.spark{display:block;width:100%;height:26px;margin-top:8px;overflow:visible}
+.spark polyline{fill:none;stroke:var(--faint);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.spark .pt{stroke:var(--accent);stroke-width:6;stroke-linecap:round;vector-effect:non-scaling-stroke}
+
+/* meters */
+.meter{position:relative;height:8px;border-radius:99px;background:var(--track);margin-top:9px}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--accent)}
+.meter i.warn{background:var(--warn)}.meter i.bad{background:var(--bad)}
+.meter b{position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:2px;background:var(--muted);opacity:.7}
+.mrow{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}
+.mrow strong{color:var(--ink);font-weight:700}
+
+/* e-ink device */
+.device{background:#211f1b;border-radius:16px;padding:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.eink{background:var(--eink);color:var(--eink-ink);border-radius:8px;padding:12px 14px;
+background-image:radial-gradient(rgba(0,0,0,.035) 1px,transparent 1px);background-size:3px 3px}
+.eink .row1{display:flex;justify-content:space-between;font:700 13px ui-monospace,Menlo,Consolas,monospace;border-bottom:1.5px solid #191919;padding-bottom:4px}
+.eink .mid{display:flex;align-items:flex-start;gap:12px;padding:10px 0 6px}
+.face{flex:none;width:clamp(110px,32vw,150px)}
+.face svg{display:block;width:100%;height:auto;fill:var(--eink-ink);color:var(--eink-ink)}.face .w{fill:var(--eink)}
+.blink svg{transform-origin:50% 48%;animation:blink 6s infinite}
+.glance{animation:glance 11s ease-in-out infinite}
 .eink .rate{font-weight:800;font-size:clamp(22px,6vw,30px);line-height:1.1}
-.eink .small{font-size:13px}
+.eink .small{font-size:13px}.eink .right{min-width:0}
 .eink .say{font-weight:700;font-style:italic;font-size:14px;margin-top:8px;line-height:1.25}
-.eink .right{min-width:0}.eink .mid{align-items:flex-start}
 .eink .row2{display:flex;justify-content:space-between;gap:8px;font:11px ui-monospace,Menlo,Consolas,monospace;
 border-top:1.5px solid #191919;padding-top:4px;white-space:nowrap;overflow:hidden}
-.upd{border-radius:14px;padding:14px 16px;margin:0 0 14px;border:2px solid var(--accent);background:var(--card)}
-.upd p{margin:6px 0 0;font-size:14px;color:var(--muted)}.upd button{margin-top:12px}
-.upd .uh{display:flex;align-items:center;gap:8px}.pill{background:var(--accent);color:var(--accent-ink);font:800 11px system-ui,sans-serif;
-letter-spacing:.06em;border-radius:999px;padding:3px 8px}
-.upd.busy{border-color:var(--warn)}.upd.bad{border-color:var(--bad)}
-table.herd{width:100%;border-collapse:collapse;font-size:15px}
-table.herd th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:0 0 4px}
-table.herd td{padding:7px 0;border-top:1px solid var(--line)}
-table.herd td+td,table.herd th+th{text-align:right}
-table.herd tr.me td{font-weight:700}
-.picks{display:flex;flex-direction:column;gap:8px}
-a.pick{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none}
-a.pick:hover{border-color:var(--muted)}
-a.pick.off{opacity:.55}
-a.pick small{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:2px}
-.pn{flex:1;font-weight:700;font-size:17px;min-width:0;overflow-wrap:anywhere}
-.pn small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pr{white-space:nowrap}
-.pr{text-align:right;font-weight:600}
-.go{font-size:22px;color:var(--muted)}
-.charts{display:grid;gap:16px}@media(min-width:560px){.charts{grid-template-columns:1fr 1fr}}
-.chart .ch{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--muted)}
-.chart .ch b{color:var(--ink);font-size:17px}
-.chart svg{display:block;width:100%;height:auto;margin-top:6px;overflow:visible}
-.chart .ln{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
-.chart .area{fill:var(--accent);opacity:.12}.chart .base{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
-.chart .end{fill:var(--accent);stroke:var(--card);stroke-width:2;vector-effect:non-scaling-stroke}
-.chart .hit{fill:transparent}.chart .hit:hover{fill:var(--accent);opacity:.35}
-.chart .ax{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
-.dot.good{background:var(--good)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
-.status{margin:12px 2px 0;font-weight:600}
-.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 14px}
-.tile small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
-.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 2px 8px}
-.unit{font-size:14px;font-weight:600}
-.win{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
-.win .tick{flex:none;width:56px;height:56px;border:3px solid var(--muted);border-radius:10px;display:flex;align-items:center;
-justify-content:center;font-size:40px;line-height:1;color:var(--muted)}
-.win .wq{color:var(--muted);font-weight:600;font-size:14px}.win .wa{font-size:26px;font-weight:800;line-height:1.2}
+
+/* win box */
+.win{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 16px}
+.win .tick{flex:none;width:52px;height:52px;border:3px solid var(--line);border-radius:12px;display:grid;place-items:center;font-size:36px;line-height:1;color:var(--muted)}
+.win .wq{color:var(--muted);font-weight:650;font-size:14px}.win .wa{font-size:26px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
 .win p{margin:6px 0 0;font-size:14px;color:var(--muted)}
-.win.yes{background:#1f7a33;border-color:#1f7a33;color:#fff}.win.yes .tick{background:#fff;color:#1f7a33;border-color:#fff}
+.win.yes{background:linear-gradient(120deg,#1f7a33,#2a9a46,#1f7a33);background-size:200% 100%;animation:shine 4s ease-in-out infinite;border-color:#1f7a33;color:#fff}
+.win.yes .tick{background:#fff;color:#1f7a33;border-color:#fff;animation:bounce 1.6s ease-in-out infinite}
 .win.yes .wq,.win.yes p{color:#e6f6e9}.win button.seen{background:#fff;color:#1f7a33;margin-top:12px}.win.yes a{color:#fff;font-weight:700}
-@media(min-width:600px){.tiles{grid-template-columns:repeat(4,1fr)}}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
-.tile span{display:block;color:var(--muted);font-size:13px}.tile b{font-size:20px;display:block;overflow-wrap:anywhere}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px}.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:600}
-.big{font-size:26px;font-weight:800;margin:2px 0 8px}
-.addr{font:14px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;background:var(--bg);border-radius:8px;padding:8px 10px}
-.muted{color:var(--muted);font-size:14px}
-label{display:block;font-weight:600;margin:14px 0 5px}
-.hint{color:var(--muted);font-size:13px;margin:5px 0 0}
-input,select{width:100%;padding:11px 12px;border:1px solid var(--field-line);border-radius:10px;font:inherit;background:var(--field);color:var(--ink)}
-input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
-.check{display:flex;align-items:center;gap:10px;font-weight:600;margin-top:14px}.check input{width:22px;height:22px;accent-color:var(--accent)}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-button,.btn{display:block;width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:var(--accent);
-color:var(--accent-ink);font:700 16px system-ui,sans-serif;cursor:pointer;text-align:center;text-decoration:none}
-.btn.alt,button.alt{background:transparent;color:var(--ink);border:1px solid var(--field-line)}
-.save{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(transparent,var(--bg) 30%)}
-.err,.ok{border-radius:10px;padding:11px 13px;margin:0 0 14px;font-weight:600}
+
+/* update banner, messages */
+.upd{border-radius:14px;padding:16px 18px;margin:0 0 16px;border:2px solid var(--accent);background:var(--card)}
+.upd p{margin:6px 0 0;font-size:14px;color:var(--muted)}.upd button{margin-top:12px}
+.upd .uh{display:flex;align-items:center;gap:8px}
+.pill{background:var(--accent);color:var(--accent-ink);font:800 11px system-ui,sans-serif;letter-spacing:.06em;border-radius:999px;padding:3px 8px}
+.upd.busy{border-color:var(--warn)}.upd.bad{border-color:var(--bad)}
+.err,.ok{border-radius:12px;padding:12px 14px;margin:0 0 16px;font-weight:650}
 .err{background:var(--errbg);color:var(--bad)}.ok{background:var(--okbg);color:var(--good)}
+
+/* charts */
+.charts{display:grid;gap:20px}@media(min-width:620px){.charts{grid-template-columns:1fr 1fr}}
+.chart .ch{display:flex;justify-content:space-between;align-items:baseline;font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.chart .ch b{color:var(--ink);font:750 18px system-ui,sans-serif;letter-spacing:-.01em;text-transform:none}
+.chart svg{display:block;width:100%;height:auto;margin-top:8px;overflow:visible}
+.chart .ln{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.chart .area{fill:var(--accent);opacity:.10}.chart .base{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.chart .end{fill:var(--accent);stroke:var(--card);stroke-width:2;vector-effect:non-scaling-stroke}
+.chart .hp rect{fill:transparent}.chart .hp line{stroke:var(--muted);stroke-width:1;vector-effect:non-scaling-stroke;opacity:0}
+.chart .hp circle{fill:var(--accent);stroke:var(--card);stroke-width:2;vector-effect:non-scaling-stroke;opacity:0}
+.chart .hp:hover line,.chart .hp:hover circle{opacity:1}
+.chart .ax{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
+
+/* herd table */
+table.herd{width:100%;border-collapse:collapse;font-size:15px}
+table.herd th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:650;padding:0 0 6px}
+table.herd td{padding:9px 0;border-top:1px solid var(--line)}
+table.herd td+td,table.herd th+th{text-align:right;font-variant-numeric:tabular-nums}
+table.herd tr.me td{font-weight:700}
+
+/* dashboard: every Dockie drawn as the little device it is */
+.devs{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.dev{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px}
+.dev .device{border-radius:12px;padding:8px}
+.dev .eink{padding:9px 11px}.dev .eink .mid{padding:8px 0 6px;align-items:center}
+.dev .face{width:96px}.dev .eink .rate{font-size:25px}
+.dev.off .device{opacity:.55}
+.devs>:nth-child(2) .blink svg{animation-delay:-2.2s}.devs>:nth-child(3) .blink svg{animation-delay:-4.1s}.devs>:nth-child(4) .blink svg{animation-delay:-1.1s}
+.devs>:nth-child(2) .glance{animation-delay:-3.5s}.devs>:nth-child(3) .glance{animation-delay:-7s}.devs>:nth-child(4) .glance{animation-delay:-5.2s}
+.db{display:flex;flex-direction:column;flex:1;padding:14px 10px 8px}
+.ds{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px}
+.tag{font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+.trend{margin-top:14px}.trend .spark{height:36px;margin-top:6px}
+.dev .meters{display:grid;gap:14px;margin-top:16px}
+dl.mini{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+dl.mini div{min-width:0}dl.mini dt{font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+dl.mini dd{margin:4px 0 0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dev .spacer{flex:1;min-height:16px}
+a.manage{margin-top:0;display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--ink);
+border:1px solid var(--field-line);box-shadow:none}
+a.manage:hover{background:var(--ink);color:var(--bg);border-color:var(--ink);filter:none}
+.lock{width:14px;height:14px;fill:currentColor;flex:none}
+.note{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:14px;margin:22px 4px 0;max-width:80ch}
+.note .lock{margin-top:3px}
+
+/* key/value lists, misc */
+.kv{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;margin:0;font-size:15px}.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:650}
+.big{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:2px 0 8px}
+.addr{font:14px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;background:var(--track);border-radius:10px;padding:10px 12px}
 .cta{border:2px dashed var(--accent)}
-details summary{cursor:pointer;font-weight:700}
-footer{color:var(--muted);font-size:13px;text-align:center;margin-top:18px}
-footer form{display:inline}footer button{display:inline;width:auto;margin:0;padding:0;background:none;color:var(--accent);
-font:inherit;text-decoration:underline}
+
+/* forms */
+.sgrid>.card{break-inside:avoid}
+@media(min-width:900px){.sgrid{column-count:2;column-gap:16px}}
+label{display:block;font-weight:650;margin:14px 0 6px}
+.card h2+label{margin-top:0}
+input,select{width:100%;padding:12px 13px;border:1px solid var(--field-line);border-radius:12px;font:inherit;background:var(--field);color:var(--ink);
+transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px var(--soft)}
+.check{display:flex;align-items:center;gap:10px;font-weight:650;margin-top:14px}.check input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button,.btn{display:block;width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;background:var(--accent);
+color:var(--accent-ink);font:700 16px system-ui,sans-serif;cursor:pointer;text-align:center;text-decoration:none;
+transition:transform .15s,filter .2s,background .2s,color .2s}
+button:hover,.btn:hover{filter:brightness(1.06)}button:active,.btn:active{transform:scale(.98)}
+.btn.alt,button.alt{background:transparent;color:var(--ink);border:1px solid var(--field-line);box-shadow:none}
+.btn.alt:hover,button.alt:hover{border-color:var(--ink)}
+.save{position:sticky;bottom:0;z-index:2;margin:16px -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.save button{max-width:420px;margin:0 auto}
+details summary{cursor:pointer;font-weight:700;margin-top:14px}
+footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
+footer form{display:inline}footer button{display:inline;width:auto;margin:0;padding:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;box-shadow:none}
+
+/* login */
+.login .device{margin-bottom:16px}
+
+/* motion: entrances only on a fresh visit (the page's own refresh adds ?live=1 and skips them) */
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.08)}}
+@keyframes glance{0%,38%,100%{transform:translateX(0)}42%,52%{transform:translateX(-6%)}57%,67%{transform:translateX(6%)}71%{transform:translateX(0)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 currentColor}70%,100%{box-shadow:0 0 0 9px transparent}}
+@keyframes draw{from{stroke-dasharray:0 1}to{stroke-dasharray:1 0}}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes fade{from{opacity:0}}
+@keyframes ticker{to{transform:translateX(-50%)}}
+@keyframes shine{50%{background-position:100% 0}}
+@keyframes bounce{50%{transform:translateY(-4px) rotate(-4deg)}}
+.enter .top,.enter .card,.enter .tile,.enter .dev,.enter .win,.enter .side>.device,.enter .login .device,.enter .slab,.enter .upd,.enter .ok,.enter .err{animation:rise .6s cubic-bezier(.2,.75,.25,1) both}
+.enter .tiles>:nth-child(2),.enter .devs>:nth-child(2),.enter .sgrid>:nth-child(2){animation-delay:.06s}
+.enter .tiles>:nth-child(3),.enter .devs>:nth-child(3),.enter .sgrid>:nth-child(3){animation-delay:.12s}
+.enter .tiles>:nth-child(4),.enter .devs>:nth-child(4),.enter .sgrid>:nth-child(4){animation-delay:.18s}
+.enter .tiles>:nth-child(5),.enter .devs>:nth-child(5),.enter .sgrid>:nth-child(5){animation-delay:.24s}
+.enter .tiles>:nth-child(6),.enter .devs>:nth-child(6),.enter .sgrid>:nth-child(6){animation-delay:.3s}
+.enter .tiles>:nth-child(7),.enter .devs>:nth-child(7),.enter .sgrid>:nth-child(7){animation-delay:.36s}
+.enter .tiles>:nth-child(n+8),.enter .devs>:nth-child(n+8),.enter .sgrid>:nth-child(n+8){animation-delay:.42s}
+.enter .ln{animation:draw 1.4s .3s cubic-bezier(.4,0,.2,1) both}
+.enter .spark polyline{animation:draw 1.2s .35s ease-out both}
+.enter .area,.enter .end,.enter .spark .pt{animation:fade .6s 1.2s both}
+.enter .share i{transform-origin:left;animation:grow .9s .35s cubic-bezier(.2,.75,.25,1) both}
+.enter .meter i{transform-origin:left;animation:grow 1s .3s cubic-bezier(.2,.75,.25,1) both}
+.enter .fig{animation:rise .7s .1s cubic-bezier(.2,.75,.25,1) both}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:420px){.card{padding:16px}}
 """
 
 
-def page(title, body, refresh=None):
-    meta = f'<meta http-equiv="refresh" content="{int(refresh)}">' if refresh else ""
+def page(title, body, refresh=None, again="/", live=False, narrow=False):
+    """One whole page. Its own refresh goes to ?live=1, so the entrance animations only play when you
+    arrive, not every 15 seconds."""
+    meta = (f'<meta http-equiv="refresh" content="{int(refresh)};url={html.escape(again, quote=True)}?live=1">'
+            if refresh else "")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">{meta}<meta name="color-scheme" content="light dark">
-<title>{html.escape(title)}</title><style>{CSS}</style></head><body><main>{body}</main></body></html>"""
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">{meta}<meta name="color-scheme" content="light dark">
+<title>{html.escape(title)}</title><style>{CSS}</style></head><body{"" if live else ' class="enter"'}><main{' class="narrow"' if narrow else ""}>{body}</main></body></html>"""
 
 
-def top(name, tab):
+LOGO = ('<span class="logo"><svg viewBox="0 0 24 16" aria-hidden="true"><rect x="2" y="1" width="8" height="14" rx="3.5"/>'
+        '<rect x="14" y="1" width="8" height="14" rx="3.5"/></svg></span>')
+LOCK = ('<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4'
+        'a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0z"/></svg>')
+
+
+def top(name, tab, extra=""):
     n = html.escape(name)
+    brand = f'<div class="brand">{LOGO}<span>{n}</span></div>'
     if tab is None:
-        return f'<div class="top"><div class="brand">{n}</div></div>'
+        return f'<div class="top">{brand}{extra}</div>'
     on = lambda t: ' class="on"' if t == tab else ""
-    return (f'<div class="top"><div class="brand">{n}</div><nav class="tabs">'
+    return (f'<div class="top">{brand}{extra}<nav class="tabs">'
             f'<a href="/"{on("status")}>Status</a><a href="/settings"{on("settings")}>Settings</a></nav></div>')
 
 
@@ -418,15 +570,87 @@ def footer(csrf):
             f'<input type="hidden" name="csrf" value="{csrf}"><button>Log out</button></form></footer>')
 
 
+def split_rate(v):
+    """'2.23MH/s' -> ('2.23', 'MH/s'), so the number can be big and the unit small."""
+    s = short(v or 0, "H/s")
+    m = re.match(r"^([0-9][0-9.,]*)\s*(.*)$", s)
+    return (m.group(1), m.group(2)) if m else (s, "")
+
+
+def sparkline(vals):
+    """A tiny trend line (no axes): the last few hours, the latest point picked out."""
+    pts = [(i, float(v)) for i, v in enumerate(vals or []) if isinstance(v, (int, float))]
+    if len(pts) < 2:
+        return ""
+    W_, H_, pad = 120, 26, 3
+    lo, hi = min(v for _, v in pts), max(v for _, v in pts)
+    span = max(hi - lo, abs(hi) * 0.08, 1e-9)
+    lo, hi = lo - span * 0.15, hi + span * 0.15
+    last = max(len(vals) - 1, 1)
+    X = lambda i: round(pad + (W_ - 2 * pad) * i / last, 1)
+    Y = lambda v: round(H_ - pad - (H_ - 2 * pad) * (v - lo) / (hi - lo), 1)
+    line = " ".join(f"{X(i)},{Y(v)}" for i, v in pts)
+    i, v = pts[-1]
+    return (f'<svg class="spark" viewBox="0 0 {W_} {H_}" preserveAspectRatio="none" aria-hidden="true">'
+            f'<polyline pathLength="1" points="{line}"/><path class="pt" d="M{X(i)},{Y(v)}h0"/></svg>')
+
+
+def meter(val, lo, hi, warn=None, bad=None, mark=None, label=""):
+    pct = lambda x: max(0.0, min(100.0, (x - lo) / (hi - lo) * 100))
+    sev = "bad" if bad is not None and val >= bad else "warn" if warn is not None and val >= warn else ""
+    tick = f'<b style="left:calc({pct(mark):.1f}% - 1px)"></b>' if mark is not None else ""
+    return (f'<div class="meter" role="img" aria-label="{html.escape(label, quote=True)}">'
+            f'<i class="{sev}" style="width:{pct(val):.1f}%"></i>{tick}</div>')
+
+
+def temp_limit(c):
+    """The temperature the miner eases off at (from the settings)."""
+    try:
+        return min(max(c.getfloat("miner", "temp_limit", fallback=75.0), 40.0), 95.0)
+    except (ValueError, configparser.Error):
+        return 75.0
+
+
+def temp_word(temp, lim):
+    lim = lim or 75
+    return "easing off to cool down" if temp >= lim else "warm" if temp >= lim - 8 else "fine"
+
+
+def temp_meter(temp, lim):
+    lim = lim or 75
+    return meter(temp, 30, 90, warn=lim - 8, bad=lim, mark=lim,
+                 label=f"{temp:.0f} °C, eases off at {lim:.0f} °C")
+
+
+CHIPS = {"mining": ("good", "Mining"), "looking": ("warn", "Looking for a pool"), "stopped": ("bad", "Stopped"),
+         "asleep": ("off", "Asleep"), "": ("good", "Awake")}
+
+
+def chip(state, pulse=True):
+    cls, word = CHIPS.get(state, CHIPS[""])
+    return (f'<span class="chip {cls}"><span class="dot {cls}{" pulse" if pulse and cls == "good" else ""}"></span>'
+            f'{word}</span>')
+
+
+def ticker():
+    """Guesses flying past (for show: the real ones go by far too fast to print)."""
+    items = []
+    for _ in range(14):
+        z = secrets.choice((1, 2, 2, 3, 3, 4))
+        items.append(f'<em>{"0" * z}</em>{secrets.token_hex(10)[z:]}')
+    s = "&nbsp;&nbsp;·&nbsp;&nbsp;".join(items)
+    return f'<div class="ticker" aria-hidden="true"><span>{s}&nbsp;&nbsp;·&nbsp;&nbsp;{s}&nbsp;&nbsp;·&nbsp;&nbsp;</span></div>'
+
+
 def login_page(msg=""):
     c = load_cfg()
     name = c.get("display", "name", fallback="Dockie")
     n = html.escape(name)
-    body = f"""{top(name, None)}
-<div class="eink"><div class="row1"><span>{n}&gt;</span><span>locked</span></div>
-<div class="mid"><div class="face">{svg_eyes("happy")}</div><div><div class="rate">Hello!</div>
-<div class="small">Type the PIN to come in.</div></div></div></div>
-<div class="card" style="margin-top:14px">
+    body = f"""<div class="login">{top(name, None)}
+<div class="device"><div class="eink"><div class="row1"><span>{n}&gt;</span><span>locked</span></div>
+<div class="mid"><div class="face blink"><div class="glance">{svg_eyes("happy")}</div></div><div class="right"><div class="rate">Hello!</div>
+<div class="small">Type the PIN to come in.</div></div></div></div></div>
+<div class="card">
 {f'<div class="err">{html.escape(msg)}</div>' if msg else ''}
 <form method="post" action="/login"><label for="pin">PIN</label>
 <input id="pin" name="pin" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="8" autofocus required>
@@ -434,8 +658,8 @@ def login_page(msg=""):
 <code>sudo cat /var/lib/btc-lotto-web/pin</code></p>
 <label class="check"><input type="checkbox" name="remember" value="yes" checked>Remember me on this device</label>
 <p class="hint">Stays logged in for a year, even when {n} restarts or updates. Untick it on a shared computer.</p>
-<button>Unlock</button></form></div>"""
-    return page("Log in", body)
+<button>Unlock</button></form></div></div>"""
+    return page("Log in", body, narrow=True)
 
 
 try:
@@ -452,32 +676,94 @@ def link_for(p):
     return f"http://{p['ip']}/"
 
 
-def picker_page(local_ip):
+def dev_card(p, here=False):
+    """One Dockie on the shared dashboard, drawn as its own little screen, with a way in (its own
+    page, its own PIN)."""
+    asleep = p["asleep"]
+    state = "asleep" if asleep else p.get("state", "")
+    md = p.get("mood") if p.get("mood") in MOOD_WORDS else "work"
+    eyes = svg_eyes("sleepy", shut=True) if asleep else svg_eyes(md)
+    where = (p["host"] + ".local") if p.get("host") else p["ip"]
+    nm = html.escape(p["name"])
+    if asleep:
+        ago = duration(time.time() - p["seen"]) if p.get("seen") else "a while"
+        right = f'<div class="rate">Asleep</div><div class="small">last heard {html.escape(ago)} ago</div>'
+    else:
+        right = (f'<div class="rate">{html.escape(short(p["rate"], "H/s"))}</div>'
+                 f'<div class="small">{html.escape(words(p["rate"], True))} guesses/sec</div>')
+    right += f'<div class="small">total <b>{html.escape(words(p["total"], True))}</b></div>'
+    meters = ""
+    t, lim = p.get("temp"), p.get("lim")
+    if t and not asleep:
+        meters += (f'<div><div class="mrow"><span>Temperature · {html.escape(temp_word(t, lim))}</span>'
+                   f'<strong>{t:.0f} °C</strong></div>{temp_meter(t, lim)}</div>')
+    co = p.get("cores")
+    if co and co[1] and not asleep:
+        meters += (f'<div><div class="mrow"><span>Cores working</span><strong>{co[0]} of {co[1]}</strong></div>'
+                   f'{meter(co[0], 0, co[1], label=f"{co[0]} of {co[1]} cores")}</div>')
+    sp = "" if asleep else sparkline(p.get("hist"))
+    trend = f'<div class="trend"><div class="lab">Speed, last 12 hours</div>{sp}</div>' if sp else ""
+    mini = [("Closest guess", words(p["best"]) if p.get("best") else "-"),
+            ("Up for", duration(p["up"]) if not asleep and p.get("up") else "-")]
+    mini_html = "".join(f"<div><dt>{k}</dt><dd>{html.escape(v)}</dd></div>" for k, v in mini)
+    return f"""<div class="dev{" off" if asleep else ""}">
+<div class="device"><div class="eink"><div class="row1"><span>{nm}&gt;</span><span>{"○" if asleep or state in ("stopped", "looking") else "●"} v{html.escape(p["v"])}</span></div>
+<div class="mid"><div class="face{"" if asleep else " blink"}"><div{"" if asleep else ' class="glance"'}>{eyes}</div></div><div class="right">{right}</div></div>
+<div class="row2"><span>{html.escape(where)}</span></div></div></div>
+<div class="db"><div class="ds">{chip(state)}{'<span class="tag">Answering here</span>' if here else ""}</div>
+{trend}{f'<div class="meters">{meters}</div>' if meters else ""}
+<dl class="mini">{mini_html}</dl><div class="spacer"></div>
+<a class="pick btn manage" href="{html.escape(link_for(p), quote=True)}">{LOCK}Manage {nm}</a></div>
+</div>"""
+
+
+def picker_page(local_ip, live=False):
+    """The shared address: how every Dockie is doing, read-only. Changing anything means opening
+    that Dockie's own page, which asks for its own PIN."""
     c = load_cfg()
     st = read_stats(c) or {}
     sh = shared_name(c)
-    mh = herd.my_host()
-    mine = {"name": c.get("display", "name", fallback="Dockie"), "host": mh, "ip": local_ip, "v": VERSION,
-            "rate": st.get("hashrate", 0), "total": st.get("lifetime_hashes", 0), "asleep": False}
+    mine = {"name": c.get("display", "name", fallback="Dockie"), "host": herd.my_host(), "ip": local_ip, "v": VERSION,
+            "rate": _n(st.get("hashrate")), "total": _n(st.get("lifetime_hashes")), "best": _n(st.get("best_difficulty")),
+            "up": _n(st.get("uptime")), "temp": _n(st.get("temp")) or None,
+            "lim": temp_limit(c),
+            "cores": [int(_n(st.get("active_threads"))), int(_n(st.get("threads")))],
+            "state": herd.state_of(st), "mood": mood(st) if st else "", "hist": herd.spark(st.get("history")),
+            "asleep": False, "me": True}
     others = herd.peers() if herd_on(c) else []
     every = sorted([mine] + others, key=lambda p: (p["asleep"], p["name"].lower()))
     awake = [p for p in every if not p["asleep"]]
-    rows = "".join(
-        f'<a class="pick{" off" if p["asleep"] else ""}" href="{html.escape(link_for(p), quote=True)}">'
-        f'<span class="pn">{html.escape(p["name"])}<small>{html.escape((p["host"] + ".local") if p.get("host") else p["ip"])}</small></span>'
-        f'<span class="pr">{"asleep" if p["asleep"] else html.escape(short(p["rate"], "H/s"))}'
-        f'<small>{"" if p["asleep"] else html.escape(words(p["total"], True)) + " guesses · "}v{html.escape(p["v"])}</small></span>'
-        f'<span class="go">›</span></a>' for p in every)
-    together = (f'<p class="muted" style="margin:14px 2px 0">{len(awake)} awake, guessing '
-                f'{html.escape(short(sum(_n(p["rate"]) for p in awake), "H/s"))} between them.</p>') if len(awake) > 1 else ""
-    body = f"""<div class="top"><div class="brand">Your Dockies</div></div>
-<div class="card"><h2>Pick one</h2>
-<div class="picks">{rows}</div>{together}
-<p class="hint">You're at <b>{html.escape(sh)}.local</b>, the address all your Dockies share - whichever
-one is switched on answers it. Each Dockie still has its own PIN; tick "Remember me" and you'll
-only type it once per phone or computer.</p></div>
-<footer>Dockie v{html.escape(VERSION)} · only reachable on your home network</footer>"""
-    return page("Your Dockies", body, refresh=30)
+    rate = sum(_n(p["rate"]) for p in awake)
+    num, unit = split_rate(rate)
+    o = odds(dict(st, hashrate=rate)) if st.get("network_difficulty") else None
+    temps = [p["temp"] for p in awake if p.get("temp")]
+    hot = max(awake, key=lambda p: p.get("temp") or 0) if temps else None
+    facts = [("Awake", f"{len(awake)} of {len(every)}", "Dockies on your network"),
+             ("Guesses so far", words(sum(_n(p["total"]) for p in every)), "between all of them"),
+             ("Chance together", ("1 in " + words(1 / o[0])) if o else "-", "of a win today"),
+             ("Warmest", f"{hot['temp']:.0f} °C" if hot else "-", hot["name"] if hot else "")]
+    facts_html = "".join(f'<div><span>{k}</span><b>{html.escape(v)}</b><small>{html.escape(s_)}</small></div>'
+                         for k, v, s_ in facts)
+    cards = "".join(dev_card(p, here=p.get("me", False)) for p in every)
+    mining = any(p.get("state") == "mining" for p in awake)
+    pulling = sorted((p for p in awake if _n(p["rate"]) > 0), key=lambda p: -_n(p["rate"]))
+    share = "".join(f'<div style="flex-grow:{max(_n(p["rate"]) / rate, 0.04):.3f}"><i></i><b>{html.escape(p["name"])}</b>'
+                    f'<small>{_n(p["rate"]) / rate * 100:.0f}%</small></div>' for p in pulling) if rate else ""
+    share_html = (f'<div class="sr"><div class="lab">Who is pulling what</div><div class="share" role="img" '
+                  f'aria-label="Each Dockie\'s share of the speed">{share}</div></div>') if len(pulling) > 1 else ""
+    body = f"""{top("Your Dockies", None, f'<span class="chip good"><span class="dot good pulse"></span>{len(awake)} awake</span>')}
+<div class="slab"><div class="sg"><div><div class="lab"><span class="dot {"good pulse" if mining else "off"}"></span>All of them together</div>
+<div class="fig">{html.escape(num)}<span class="u">{html.escape(unit)}</span></div>
+<div class="sub">{html.escape(words(rate))} guesses a second, all paying into your Bitcoin address</div></div>
+{share_html}</div>
+<div class="facts">{facts_html}</div>{ticker() if mining else ""}</div>
+<h2 class="sec">Pick one</h2>
+<div class="devs">{cards}</div>
+<p class="note">{LOCK}<span>You're at <b>{html.escape(sh)}.local</b>, the address all your Dockies share - whichever one
+is switched on answers it. Looking is free; to change anything, tap <b>Manage</b> and type that Dockie's PIN.
+Tick "Remember me" and you'll only type it once per phone or computer.</span></p>
+<footer>Dockie v{html.escape(VERSION)} · only reachable on your home network · updates itself every 30 seconds</footer>"""
+    return page("Your Dockies", body, refresh=30, live=live)
 
 
 def _n(v):
@@ -614,7 +900,8 @@ def update_status(csrf=""):
 
 
 def chart(points, fmt, label, unit_note, floor=None, ceil=None):
-    """A small 24-hour line chart as inline SVG (no scripts). points: [(time, value)]."""
+    """A 24-hour line chart as inline SVG (no scripts). Hover anywhere for a crosshair and the value.
+    points: [(time, value)]."""
     pts = [(t, v) for t, v in points if v is not None]
     if len(pts) < 2:
         return (f'<div class="chart"><div class="ch"><span>{label}</span></div>'
@@ -634,19 +921,25 @@ def chart(points, fmt, label, unit_note, floor=None, ceil=None):
     Y = lambda v: round(H_ - pad - (H_ - 2 * pad) * (v - lo) / (hi - lo), 1)
     line = " ".join(f"{X(t)},{Y(v)}" for t, v in pts)
     area = f"{X(pts[0][0])},{H_} {line} {X(pts[-1][0])},{H_}"
-    dots = "".join(f'<circle cx="{X(t)}" cy="{Y(v)}" r="6" class="hit"><title>'
-                   f'{time.strftime("%H:%M", time.localtime(t))}: {html.escape(fmt(v))}</title></circle>' for t, v in pts)
+    xs = [X(t) for t, _ in pts]
+    hover = []
+    for k, (t, v) in enumerate(pts):                # each point owns the strip up to halfway to its neighbours
+        a = 0 if k == 0 else (xs[k - 1] + xs[k]) / 2
+        b = W_ if k == len(pts) - 1 else (xs[k] + xs[k + 1]) / 2
+        hover.append(f'<g class="hp"><rect x="{a:.1f}" y="0" width="{max(b - a, 0.5):.1f}" height="{H_}"/>'
+                     f'<line x1="{xs[k]}" y1="0" x2="{xs[k]}" y2="{H_}"/><circle cx="{xs[k]}" cy="{Y(v)}" r="4"/>'
+                     f'<title>{time.strftime("%H:%M", time.localtime(t))}: {html.escape(fmt(v))}</title></g>')
     lt, lv = pts[-1]
     return (f'<div class="chart"><div class="ch"><span>{label}</span><b>{html.escape(fmt(lv))}</b></div>'
             f'<svg viewBox="0 0 {W_} {H_}" role="img" aria-label="{label}, last 24 hours, '
             f'from {html.escape(fmt(min(vals)))} to {html.escape(fmt(max(vals)))}">'
             f'<line x1="0" y1="{H_ - 0.5}" x2="{W_}" y2="{H_ - 0.5}" class="base"/>'
-            f'<polygon points="{area}" class="area"/><polyline points="{line}" class="ln"/>'
-            f'<circle cx="{X(lt)}" cy="{Y(lv)}" r="4" class="end"/>{dots}</svg>'
+            f'<polygon points="{area}" class="area"/><polyline pathLength="1" points="{line}" class="ln"/>'
+            f'<circle cx="{X(lt)}" cy="{Y(lv)}" r="4" class="end"/>{"".join(hover)}</svg>'
             f'<div class="ax"><span>24 h ago</span><span>{unit_note}</span><span>now</span></div></div>')
 
 
-def status_page(csrf, rotated=False, seen=False):
+def status_page(csrf, rotated=False, seen=False, live=False):
     c = load_cfg()
     name = c.get("display", "name", fallback="Dockie")
     addr = c.get("miner", "address", fallback="").strip()
@@ -663,6 +956,8 @@ def status_page(csrf, rotated=False, seen=False):
     born = st.get("born")
     age = int((time.time() - born) // 86400) + 1 if born else None
     temp = st.get("temp")
+    lim = temp_limit(c)
+    act, thr = int(st.get("active_threads", 0) or 0), int(st.get("threads", 0) or 0)
     n = html.escape(name)
     a = html.escape(addr)
     msgs = '<div class="ok">Flipped! The screen redraws in a few seconds.</div>' if rotated else ""
@@ -689,16 +984,33 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 
     pool = (st.get("pool") or "no pool").split(":")[0].replace("solo.", "")[:16]
     bottom = (f"UP {duration(st.get('uptime', 0))}" + (f"  {temp:.0f}°C" if temp else "")
-              + f"  {st.get('active_threads', 0)}/{st.get('threads', 0)} cores")
-    eink = f"""<div class="eink"><div class="row1"><span>{n}&gt;{f"  day {age}" if age else ""}</span><span>{"●" if st.get("connected") else "○"} {time.strftime("%H:%M")}</span></div>
+              + f"  {act}/{thr} cores")
+    headless = c.get("display", "model", fallback="epd2in13_V4") == "none"
+    eink = f"""<div class="device"><div class="eink"><div class="row1"><span>{n}&gt;{f"  day {age}" if age else ""}</span><span>{"●" if st.get("connected") else "○"} {time.strftime("%H:%M")}</span></div>
 <div class="mid"><div class="face">{svg_eyes(md, (0, 0, -1, 0, 0, 1)[tick % 6])}</div>
 <div class="right"><div class="rate">{short(st.get("hashrate", 0), "H/s")}</div>
 <div class="small">{words(st.get("hashrate", 0), True)} guesses/sec</div>
 <div class="small">total <b>{words(st.get("lifetime_hashes", 0), True)}</b></div>
 <div class="say">{html.escape(saying(st, tick // 6))}</div></div></div>
-<div class="row2"><span>{html.escape(bottom)}</span><span>{html.escape(pool)}  v{html.escape(VERSION)}</span></div></div>
-<p class="status"><span class="dot {dot}"></span>{html.escape(state)} · <span class="muted">{html.escape(MOOD_WORDS[md])}</span>
-{'<br><span class="muted">No screen fitted - this is what it would be showing.</span>' if c.get("display", "model", fallback="") == "none" else ""}</p>"""
+<div class="row2"><span>{html.escape(bottom)}</span><span>{html.escape(pool)}  v{html.escape(VERSION)}</span></div></div></div>
+<p class="status"><span class="dot {dot}{" pulse" if dot == "good" else ""}"></span>{html.escape(state)} · <span class="muted">{html.escape(MOOD_WORDS[md])}</span>
+{'<br><span class="muted">No screen fitted - this is what it would be showing.</span>' if headless else ""}</p>"""
+
+    # ---- hero: how fast right now ----
+    num, unit = split_rate(st.get("hashrate", 0))
+    easing = bool(temp) and act < thr
+    gauges = ""
+    if temp:
+        gauges += (f'<div><div class="mrow"><span>Temperature · {html.escape(temp_word(temp, lim))}</span>'
+                   f'<strong>{temp:.0f} °C</strong></div>{temp_meter(temp, lim)}</div>')
+    if thr:
+        gauges += (f'<div><div class="mrow"><span>Cores working{" · easing off to cool down" if easing else ""}</span>'
+                   f'<strong>{act} of {thr}</strong></div>{meter(act, 0, thr, label=f"{act} of {thr} cores")}</div>')
+    hero = f"""<div class="slab"><div class="sg"><div><div class="lab"><span class="dot {dot}{" pulse" if dot == "good" else ""}"></span>Speed now</div>
+<div class="fig">{html.escape(num)}<span class="u">{html.escape(unit)}</span></div>
+<div class="sub">{html.escape(words(st.get("hashrate", 0)))} guesses a second</div></div>
+{f'<div class="sr"><div class="meters">{gauges}</div></div>' if gauges else ""}</div>
+{ticker() if st.get("connected") else '<div class="nofacts"></div>'}</div>"""
 
     # ---- stats ----
     hist = st.get("history") or []
@@ -706,17 +1018,16 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
     avg = sum(rates) / len(rates) if rates else None
     shares = int(st.get("lifetime_shares", 0) or 0)
     best = st.get("best_difficulty") or 0
-    tiles = [("Speed now", short(st.get("hashrate", 0), "H/s"), f"{words(st.get('hashrate', 0))} guesses a second"),
-             ("24-hour average", short(avg, "H/s") if avg else "-", "steady is good" if avg else "fills in over the day"),
-             ("Guesses made", words(st.get("lifetime_hashes", 0)), "every guess is a lottery ticket"),
-             ("Closest guess", words(best) if best else "-", f"beaten {st.get('bests_count', 0)} times"),
-             ("Practice guesses", f"{shares:,}", "accepted by the pool"),
-             ("Time mining", long_duration(st.get("lifetime_uptime", 0)), f"{age} day{'s' if age != 1 else ''} old" if age else ""),
-             ("Temperature", f"{temp:.0f} °C" if temp else "-", "easing off to cool down" if temp and st.get("active_threads", 0) < st.get("threads", 0) else "fine" if temp else ""),
-             ("Since restart", long_duration(st.get("uptime", 0)) if st.get("time") else "-", f"using {st.get('active_threads', 0)} of {st.get('threads', 0)} cores")]
-    done_html = "".join(f'<div class="tile"><span>{k}</span><b>{html.escape(v)}</b>'
-                        f'{f"<small>{html.escape(s_)}</small>" if s_ else ""}</div>' for k, v, s_ in tiles)
-    charts = (chart([(h[0], h[1]) for h in hist], lambda v: short(v, "H/s"), "Speed", "hover a point for the time", floor=0)
+    tiles = [("24-hour average", short(avg, "H/s") if avg else "-", "steady is good" if avg else "fills in over the day",
+              sparkline(herd.spark(hist))),
+             ("Guesses made", words(st.get("lifetime_hashes", 0)), "every guess is a lottery ticket", ""),
+             ("Closest guess", words(best) if best else "-", f"beaten {st.get('bests_count', 0)} times", ""),
+             ("Practice guesses", f"{shares:,}", "accepted by the pool", ""),
+             ("Time mining", long_duration(st.get("lifetime_uptime", 0)), f"{age} day{'s' if age != 1 else ''} old" if age else "", ""),
+             ("Since restart", long_duration(st.get("uptime", 0)) if st.get("time") else "-", "since it last started", "")]
+    tiles_html = "".join(f'<div class="tile"><span>{k}</span><b>{html.escape(v)}</b>'
+                         f'{f"<small>{html.escape(s_)}</small>" if s_ else ""}{x}</div>' for k, v, s_, x in tiles)
+    charts = (chart([(h[0], h[1]) for h in hist], lambda v: short(v, "H/s"), "Speed", "hover for the time", floor=0)
               + chart([(h[0], h[2]) for h in hist], lambda v: f"{v:.0f} °C", "Temperature", "eases off if it gets too warm", floor=30, ceil=80))
 
     # ---- the herd: other Dockies on this home network ----
@@ -729,16 +1040,17 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
             f'<td>{html.escape(words(p["total"], True))}</td><td>v{html.escape(p["v"])}</td></tr>' for p in hp)
         ho = odds(dict(st, hashrate=ht["rate"]))
         herd_html = f"""<div class="card"><h2>The herd - {ht["count"]} Dockies</h2>
-<div class="tiles" style="margin-bottom:12px">
+<div class="tiles four" style="margin-bottom:12px">
 <div class="tile"><span>Together</span><b>{html.escape(short(ht["rate"], "H/s"))}</b><small>{html.escape(words(ht["rate"]))} guesses a second</small></div>
 <div class="tile"><span>Guesses between them</span><b>{html.escape(words(ht["total"]))}</b><small>since they were first switched on</small></div>
-<div class="tile"><span>Chance together</span><b>{html.escape("1 in " + words(1 / ho[0]) if ho else "-")}</b><small>of a win today</small></div></div>
+<div class="tile"><span>Chance together</span><b>{html.escape("1 in " + words(1 / ho[0]) if ho else "-")}</b><small>of a win today</small></div>
+<div class="tile"><span>Awake</span><b>{ht["count"]} of {len(hp) + 1}</b><small>Dockies on your network</small></div></div>
 <table class="herd"><tr><th>Dockie</th><th>Speed</th><th>Guesses</th><th></th></tr>
 <tr class="me"><td>{n} (this one)</td><td>{html.escape(short(st.get("hashrate", 0), "H/s"))}</td>
 <td>{html.escape(words(st.get("lifetime_hashes", 0), True))}</td><td>v{html.escape(VERSION)}</td></tr>
 {rows}</table>
 <p class="hint">Found by themselves on your home network. Click a name to open that one's page,
-or open <b>{html.escape(shared_name(c))}.local</b> on any phone or computer to pick from all of them.
+or open <b>{html.escape(shared_name(c))}.local</b> on any phone or computer to see all of them at once.
 Each Dockie guesses on its own, so two of them means twice as many guesses - and they all pay into
 the same Bitcoin address.</p></div>"""
     else:
@@ -774,26 +1086,27 @@ the same Bitcoin address.</p></div>"""
                ("Practice guesses refused", f"{int(st.get('lifetime_rejected') or 0):,}"),
                ("Born", time.strftime("%d %b %Y", time.localtime(born)) if born else "-")]
     machine_html = "".join(f"<dt>{k}</dt><dd>{html.escape(v)}</dd>" for k, v in machine)
-
-    headless = c.get("display", "model", fallback="epd2in13_V4") == "none"
+    machine_card = f"""<div class="card"><h2>Machine</h2><dl class="kv">{machine_html}</dl>
+<p class="hint">"Practice guesses" are easier guesses sent to the pool to prove {n} is really working. They don't win anything.</p></div>"""
     screen_card = "" if headless else f"""<div class="card"><h2>Screen</h2>
 <form method="post" action="/rotate"><input type="hidden" name="csrf" value="{csrf}">
 <p class="muted" style="margin:0">Picture upside down in the case? Flip it.</p>
 <button class="alt">&#8634; Rotate the screen 180&deg;</button></form></div>"""
     auto = c.get("update", "auto", fallback="yes").strip().lower() in ("yes", "true", "1", "on")
     ask_for_update_check()
-    body = f"""{top(name, "status")}{update_banner(csrf, name, auto)}{msgs}{win}{eink}
-<h2 class="sec">Stats</h2><div class="tiles">{done_html}</div>
+    fast = update_state()[0] in ("checking", "installing")
+    body = f"""{top(name, "status")}{update_banner(csrf, name, auto)}{msgs}
+<div class="layout"><div class="side">{win}{eink}{payout}</div>
+<div class="mainc">{hero}
+<div class="tiles">{tiles_html}</div>
 <div class="card"><h2>Last 24 hours</h2><div class="charts">{charts}</div></div>
 {herd_html}
-{odds_html}{closest}{payout}
-<div class="card"><h2>Machine</h2><dl class="kv">{machine_html}</dl>
-<p class="hint">"Practice guesses" are easier guesses sent to the pool to prove {n} is really working. They don't win anything.</p></div>
-{screen_card}
-<p class="muted" style="text-align:center">This page updates itself every 15 seconds.</p>
+<div class="two" style="margin-bottom:16px">{odds_html}{closest}</div></div>
+<div class="tail">{machine_card}{screen_card}</div></div>
+<p class="muted" style="text-align:center;margin-top:20px">This page updates itself every {5 if fast else 15} seconds.</p>
 {footer(csrf)}"""
     # while an update check or install is running, refresh sooner so the answer shows up quickly
-    return page(f"{name} - status", body, refresh=5 if update_state()[0] in ("checking", "installing") else 15)
+    return page(f"{name} - status", body, refresh=5 if fast else 15, live=live)
 
 
 def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checking=False):
@@ -824,7 +1137,7 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
     name = dsp.get("name", "Dockie")
     body = f"""{top(name, "settings")}{msgs}
 <form method="post" action="/save"><input type="hidden" name="csrf" value="{csrf}">
-<div class="card"><h2>Where winnings go</h2>
+<div class="sgrid"><div class="card"><h2>Where winnings go</h2>
 <label for="address">Your Bitcoin receiving address</label>
 <input id="address" name="address" value="{e('address')}" maxlength="90" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="bc1q...">
 <p class="hint">From your wallet's <b>Receive</b> button (starts bc1). Never type your 12 secret words here or anywhere else.</p></div>
@@ -832,12 +1145,6 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
 <div class="card"><h2>Personality</h2>
 <label for="name">Name</label><input id="name" name="name" value="{e('name')}" maxlength="12" required>
 <p class="hint">Up to 12 letters. Shown on the screen.</p></div>
-
-<div class="card"><h2>Screen</h2>
-<label for="extra">Show odds, network and log book screens</label><select id="extra" name="extra">{sel(EXTRAS, v.get("extra"))}</select>
-<p class="hint">The rest of the time it shows the home screen (eyes, speed, total), updating every 5 seconds.</p>
-<label class="check"><input type="checkbox" name="rotate" value="yes"{" checked" if v.get("rotate") == "yes" else ""}>Turn the picture upside down</label>
-<label for="model">Screen model</label><select id="model" name="model">{sel(MODELS, v.get("model"))}</select></div>
 
 <div class="card"><h2>Mining</h2>
 <div class="row"><div><label for="threads">CPU cores</label><select id="threads" name="threads">{copts}</select></div>
@@ -847,6 +1154,12 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
 <label for="pool2">Backup pool (optional)</label><input id="pool2" name="pool2" value="{e('pool2')}" maxlength="120" autocapitalize="off" spellcheck="false">
 <label for="worker">Worker name</label><input id="worker" name="worker" value="{e('worker')}" maxlength="20" autocapitalize="off">
 <p class="hint">Changing anything in this card restarts the miner (takes a few seconds).</p></details></div>
+
+<div class="card"><h2>Screen</h2>
+<label for="extra">Show odds, network and log book screens</label><select id="extra" name="extra">{sel(EXTRAS, v.get("extra"))}</select>
+<p class="hint">The rest of the time it shows the home screen (eyes, speed, total), updating every 5 seconds.</p>
+<label class="check"><input type="checkbox" name="rotate" value="yes"{" checked" if v.get("rotate") == "yes" else ""}>Turn the picture upside down</label>
+<label for="model">Screen model</label><select id="model" name="model">{sel(MODELS, v.get("model"))}</select></div>
 
 <div class="card"><h2>More Dockies</h2>
 <label class="check"><input type="checkbox" name="herd" value="yes"{" checked" if v.get("herd", "yes") == "yes" else ""}>Let my Dockies find each other</label>
@@ -863,7 +1176,7 @@ pick. {shared_note(c)}</p></div>
 
 <div class="card"><h2>Security</h2>
 <label for="new_pin">New PIN (optional)</label><input id="new_pin" name="new_pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="leave empty to keep it">
-<p class="hint">6-8 digits. Changing it logs out every other phone or computer.</p></div>
+<p class="hint">6-8 digits. Changing it logs out every other phone or computer.</p></div></div>
 <div class="save"><button>Save settings</button></div></form>
 <div class="card"><h2>{"Install the update" if ustate == "available" else "Check for updates now"}</h2><form method="post" action="/update"><input type="hidden" name="csrf" value="{csrf}">
 <p class="muted" style="margin:0">{"Puts the new version on straight away. " if ustate == "available" else "Looks for a new version straight away (works even with automatic updates off). It installs by itself if there is one. "}{html.escape(name)} carries on mining, and if anything goes wrong it puts the old version back.</p>
@@ -944,7 +1257,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.path.split("?")[0] != "/":
                 return self.send(303, "", {"Location": "/"})
             li = self.connection.getsockname()[0].split("%")[0]
-            return self.send(200, picker_page(li[7:] if li.startswith("::ffff:") else li))
+            return self.send(200, picker_page(li[7:] if li.startswith("::ffff:") else li,
+                                              live="live=1" in self.path.partition("?")[2]))
         if self.path.split("?")[0] not in ("/", "/settings"):
             return self.send(404, page("Not found", "<h1>Not found</h1><p><a href='/'>Settings</a></p>"))
         tok, s = self.session()
@@ -953,7 +1267,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path, _, q = self.path.partition("?")
         if path == "/settings":
             return self.send(200, settings_page(s["csrf"], saved=q == "saved=1", checking=q == "checking=1"))
-        self.send(200, status_page(s["csrf"], rotated=q == "rotated=1", seen=q == "seen=1"))
+        self.send(200, status_page(s["csrf"], rotated=q == "rotated=1", seen=q == "seen=1", live=q == "live=1"))
 
     def do_POST(self):
         if not self.guard():
@@ -1064,11 +1378,16 @@ class Server(http.server.ThreadingHTTPServer):
 _herd_started = []
 
 
+def herd_stats(c):
+    """What this Dockie tells the others: its stats, plus the temperature it eases off at."""
+    return dict(read_stats(c) or {}, temp_limit=temp_limit(c))
+
+
 def start_herd():
     """Say hello to the other Dockies on this home network (once, and only if it's switched on)."""
     if _herd_started or not herd_on():
         return
-    _herd_started.append(herd.start(lambda: read_stats(load_cfg()) or {},
+    _herd_started.append(herd.start(lambda: herd_stats(load_cfg()),
                                     lambda: load_cfg().get("display", "name", fallback="Dockie"),
                                     WEB_DIR, VERSION, os.path.join(WEB_DIR, "herd.json"),
                                     get_shared=lambda: shared_name() if shared_on() else None))

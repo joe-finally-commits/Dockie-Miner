@@ -241,7 +241,7 @@ check(not os.path.exists(os.path.join(ud, "check-now")), "...but not when it loo
 web.ask_for_update_check(force=True)
 check(os.path.exists(os.path.join(ud, "check-now")), "logging in always asks for a look")
 p_ = web.status_page("x")
-check("Looking for updates" in p_ and 'content="5"' in p_, "while it looks, the home page says so and refreshes in 5 seconds")
+check("Looking for updates" in p_ and 'content="5;' in p_, "while it looks, the home page says so and refreshes in 5 seconds")
 os.remove(os.path.join(ud, "check-now"))
 now = time.time()
 web.read_stats = lambda c: {"connected": True, "time": now, "hashrate": 1.2e6, "lifetime_hashes": 3.2e11, "temp": 60,
@@ -293,6 +293,29 @@ pk = web.picker_page("192.168.1.60")
 check('href="http://btc-lotto-pi3.local/"' in pk and 'href="http://192.168.1.53/"' in pk,
       "picker links by name when a Dockie gives one, by address for older ones")
 check(pk.count('<a class="pick') == 3 and "3 awake" in pk, "picker lists every Dockie, this one included")
+# v1.9: the shared address is a read-only dashboard - stats for every Dockie, PIN to change anything
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "f" * 16, "name": "Shed", "v": "1.9", "host": "btc-lotto-shed",
+                                     "rate": 3e6, "total": 5e11, "best": 12345.6, "up": 7200, "temp": 66.4, "lim": 70,
+                                     "cores": [3, 4], "state": "mining", "mood": "hot",
+                                     "hist": [None, 2.9e6, 3e6, 3.1e6, 3e6]}).encode(), "192.168.1.54"))
+pk = web.picker_page("192.168.1.60")
+check("66 °C" in pk and "3 of 4" in pk and "Mining" in pk and "warm" in pk,
+      "the dashboard shows each Dockie's temperature, cores and state")
+check(pk.count('class="spark"') >= 1 and 'class="meter"' in pk, "...with a speed trend and meters")
+check("Manage Shed" in pk and 'href="http://btc-lotto-shed.local/"' in pk and "<form" not in pk and "<input" not in pk,
+      "Manage opens that Dockie's own page (its own PIN); nothing can be changed from the dashboard")
+check(pk.count('<a class="pick') == 4 and "4 awake" in pk, "every Dockie gets a card")
+check('class="enter"' in pk and 'content="30;url=/?live=1"' in pk, "it plays its entrance once and refreshes quietly")
+check('class="enter"' not in web.picker_page("192.168.1.60", live=True), "...and the quiet refresh doesn't replay it")
+check("Answering here" in pk, "the Dockie answering at the shared address is marked")
+check(web.herd_stats(web.load_cfg())["temp_limit"] == web.load_cfg().getfloat("miner", "temp_limit"), "this Dockie tells the others the temperature it eases off at")
+herd._peers.pop("f" * 16, None)
+p_ = web.status_page("x")
+check('class="enter"' in p_ and 'class="enter"' not in web.status_page("x", live=True),
+      "status page: entrance animation on arrival only")
+check("Speed now" in p_ and 'class="fig"' in p_, "status page leads with one big speed figure")
+lp = web.login_page()
+check('class="narrow"' in lp and "Unlock" in lp and "<script" not in lp, "login is a small centred card")
 p_ = web.status_page("x")
 check('href="http://btc-lotto-pi3.local/"' in p_ and "btc-lotto.local</b> on any phone" in p_,
       "the herd card links by name too, and mentions the shared address")
@@ -310,5 +333,5 @@ cfg_["herd"]["enabled"] = "yes"; web.save_cfg(cfg_)
 herd._peers.clear()
 
 p_ = web.status_page("x")
-check(p_.count("<polyline") == 2 and "24-hour average" in p_ and "<script" not in p_, "speed and temperature charts drawn (no scripts)")
+check(p_.count('class="ln"') == 2 and "24-hour average" in p_ and "<script" not in p_, "speed and temperature charts drawn (no scripts)")
 print(f"ALL {ok} WEB CHECKS PASSED")

@@ -45,15 +45,23 @@ Solo mining doesn't pool work - each Dockie guesses on its own - so two Dockies 
 as many guesses a second, both paying into the same address.
 
 ## One address for all of them: http://btc-lotto.local
-Every Dockie also answers, when it's its turn, at **http://btc-lotto.local** - a "pick your
-Dockie" page listing them all (awake or asleep, speed, version) with a tap through to each one's
-own page. Whichever Dockie is switched on answers it, so the address keeps working when one is
-unplugged.
+Every Dockie also answers, when it's its turn, at **http://btc-lotto.local** - one dashboard
+for all of them: the speed of the whole herd, who is pulling what, and a card per Dockie with its
+eyes, speed, 12-hour trend, temperature and cores. Whichever Dockie is switched on answers it, so
+the address keeps working when one is unplugged. Looking needs no PIN; **Manage** on a card opens
+that Dockie's own page, which asks for its own PIN.
+
+![The shared dashboard](preview-picker.png)
+
+On a Dockie with a screen, the herd also gets its own page in the rotation: a row per Dockie with
+its eyes and a bar for its speed.
+
+![The herd on the e-ink screen](preview-herd-screen.png)
 
 * **Who answers:** the one already answering keeps it; if none is, the awake Dockie with the
   lowest id takes it after listening for 25 seconds; if two ever answer at once, the higher id
   lets go. A hand-over after unplugging takes about a minute and a half.
-* **Safe by design:** at the shared address there's only the picker - no PIN box, no forms,
+* **Safe by design:** at the shared address there's only the dashboard - no PIN box, no forms,
   nothing that changes anything. Logging in and settings happen on each Dockie's own address,
   and each Dockie keeps its own PIN.
 * **Needs:** `avahi-utils` (the installer adds it; if apt is busy it's tried again at the next

@@ -36,6 +36,9 @@ GRACE = 25                         # listen this long after starting before clai
 BACKOFF = 300                      # after a failed claim, wait this long before trying again
 PUBLISH = ["avahi-publish", "-a", "-R"]   # the tests swap in a stand-in
 LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+SPARK = 12                         # hourly speeds shared for the little trend line
+STATES = ("mining", "looking", "stopped")
+MOODS = ("work", "happy", "proud", "party", "hot", "sleepy", "lost", "lucky", "grumpy", "glum")
 
 _lock = threading.Lock()
 _peers = {}                        # id -> dict
@@ -125,10 +128,39 @@ def parse(data, ip):
     ver = _clean(m.get("v"), ".", 8) or "?"
     host = m.get("host")
     host = host.lower() if isinstance(host, str) and LABEL.match(host.lower()) else ""
+    cores = m.get("cores")
+    cores = [int(_num(cores[0], 256)), int(_num(cores[1], 256))] if isinstance(cores, list) and len(cores) == 2 else None
+    hist = m.get("hist")
+    hist = [None if x is None else _num(x) for x in hist[:SPARK]] if isinstance(hist, list) else []
+    state = m.get("state") if m.get("state") in STATES else ""
+    md = m.get("mood") if isinstance(m.get("mood"), str) and m.get("mood") in MOODS else ""
     return {"id": pid, "ip": ip, "name": name or "Dockie", "v": ver, "host": host,
+            "temp": _num(m.get("temp"), 150) or None, "lim": _num(m.get("lim"), 150) or None,
+            "cores": cores, "state": state, "mood": md, "hist": hist,
+            "pool": _clean(m.get("pool"), ".-_", 24),
             "lead": m.get("lead") is True or m.get("lead") == 1, "can": m.get("can") is True or m.get("can") == 1,
             "rate": _num(m.get("rate")), "total": _num(m.get("total")), "best": _num(m.get("best")),
             "up": _num(m.get("up"), 1e10), "won": 1 if m.get("won") else 0, "seen": time.time()}
+
+
+def spark(history, now=None, hours=SPARK):
+    """Average speed for each of the last few hours (oldest first; None where nothing was recorded)."""
+    now = now or time.time()
+    out = []
+    for k in range(hours, 0, -1):
+        lo, hi = now - k * 3600, now - (k - 1) * 3600
+        v = [h[1] for h in history or [] if isinstance(h, (list, tuple)) and len(h) > 1
+             and isinstance(h[0], (int, float)) and lo <= h[0] < hi and isinstance(h[1], (int, float))]
+        out.append(round(sum(v) / len(v)) if v else None)
+    return out
+
+
+def state_of(st):
+    if st.get("connected"):
+        return "mining"
+    if st.get("stale") or not st.get("time"):
+        return "stopped"
+    return "looking"
 
 
 def remember(peer):
@@ -200,6 +232,33 @@ def _listen(stop):
     s.close()
 
 
+def hello_for(st, name, version):
+    """The packet this Dockie shouts: its stats, kept under MAX_PACKET so older Dockies still read it."""
+    try:
+        from moods import mood
+        md = mood(st)
+    except Exception:
+        md = ""
+    m = {"dockie": 1, "id": _me, "name": name[:12], "v": version,
+         "rate": round(_num(st.get("hashrate")), 1),
+         "total": round(_num(st.get("lifetime_hashes"))),
+         "best": round(_num(st.get("best_difficulty")), 3),
+         "up": round(_num(st.get("uptime"), 1e10)),
+         "won": 1 if st.get("block_found") else 0,
+         "host": my_host(), "lead": 1 if shared_status()["held"] else 0,
+         "can": 1 if _shared["can"] else 0,
+         "temp": round(_num(st.get("temp"), 150), 1) or None, "lim": round(_num(st.get("temp_limit"), 150)) or None,
+         "cores": [int(_num(st.get("active_threads"), 256)), int(_num(st.get("threads"), 256))],
+         "state": state_of(st), "mood": md if md in MOODS else "",
+         "pool": (st.get("pool") or "").split(":")[0][:24],
+         "hist": spark(st.get("history"))}
+    data = json.dumps(m, separators=(",", ":")).encode()
+    while len(data) > MAX_PACKET and m["hist"]:          # never too big for an older Dockie to read
+        m["hist"] = m["hist"][1:]
+        data = json.dumps(m, separators=(",", ":")).encode()
+    return data
+
+
 def _shout(stop, get_stats, get_name, version, snap_path):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -209,14 +268,7 @@ def _shout(stop, get_stats, get_name, version, snap_path):
             st = get_stats() or {}
         except Exception:
             pass
-        msg = json.dumps({"dockie": 1, "id": _me, "name": get_name()[:12], "v": version,
-                          "rate": round(_num(st.get("hashrate")), 1),
-                          "total": round(_num(st.get("lifetime_hashes"))),
-                          "best": round(_num(st.get("best_difficulty")), 3),
-                          "up": round(_num(st.get("uptime"), 1e10)),
-                          "won": 1 if st.get("block_found") else 0,
-                          "host": my_host(), "lead": 1 if shared_status()["held"] else 0,
-                          "can": 1 if _shared["can"] else 0}).encode()
+        msg = hello_for(st, get_name(), version)
         for t in TARGETS:
             try:
                 s.sendto(msg, (t, PORT))

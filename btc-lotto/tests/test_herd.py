@@ -156,4 +156,27 @@ st = run()
 check(wait_for(lambda: herd.shared_status()["why"] == "no-avahi"), "without avahi-publish it says so and does nothing")
 st.set(); time.sleep(0.5)
 
+# v1.9: the hello carries temperature, cores, state, mood and a 12-hour trend - and still fits
+now_ = time.time()
+big = {"hashrate": 123456789.1, "lifetime_hashes": 9.9e15, "best_difficulty": 123456789.123, "uptime": 9e8,
+       "temp": 71.26, "temp_limit": 75, "active_threads": 3, "threads": 4, "connected": True, "time": now_,
+       "pool": "a-very-long-pool-name.example.org:3333",
+       "history": [[now_ - k * 600, 123456789.0, 60] for k in range(72)]}
+pkt = herd.hello_for(big, "Twelve chars", "1.9")
+check(len(pkt) <= herd.MAX_PACKET, f"the fuller hello still fits in one small packet ({len(pkt)} bytes)")
+pp = herd.parse(pkt, "192.168.1.77")
+check(pp and pp["temp"] == 71.3 and pp["lim"] == 75 and pp["cores"] == [3, 4] and pp["state"] == "mining",
+      "temperature, limit, cores and state arrive intact")
+check(len(pp["hist"]) == 12 and all(v == 123456789 for v in pp["hist"]), "so does the 12-hour speed trend")
+bad = herd.parse(json.dumps({"dockie": 1, "id": "a" * 16, "name": "x", "v": "1", "temp": "hot", "cores": "all",
+                             "state": "<script>", "mood": "evil", "hist": ["x", -5, 1e999]}).encode(), "192.168.1.78")
+check(bad and bad["temp"] is None and bad["cores"] is None and bad["state"] == "" and bad["mood"] == "",
+      "nonsense in the new fields is dropped, not shown")
+check(herd.spark([], now_) == [None] * 12, "no history yet gives an empty trend")
+import display
+img_ = display.herd_screen(dict(big), {"peers": [pp, dict(pp, name="Loft", rate=1e6, mood="sleepy")],
+                                       "totals": {"count": 3, "rate": 2.5e8}}, "Dockie")
+check(img_.size == (250, 122) and 500 < sum(1 for v in img_.getdata() if v == 0) < 12000,
+      "the screen's herd page draws a row per Dockie")
+
 print(f"ALL {ok} HERD CHECKS PASSED")

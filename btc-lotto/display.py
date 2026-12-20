@@ -190,11 +190,74 @@ def extra_screens(st, net, name="Dockie"):
         ("Born", time.strftime("%d %b %Y", time.localtime(st["born"])) if st.get("born") else "-")], st))
     h = read_herd()
     if h.get("peers"):                      # only when there are other Dockies to show
-        t = h.get("totals", {})
-        rows = [(f"{p['name']}", human(p.get("rate", 0), "H/s")) for p in h["peers"][:4]]
-        out.append(table_screen("THE HERD", [("Me  " + name, human(st.get("hashrate", 0), "H/s"))] + rows
-                                + [("Together", f"{human(t.get('rate', 0), 'H/s')}  ({t.get('count', 1)})")], st))
+        out.append(herd_screen(st, h, name))
     return out
+
+
+def mini_eyes(md, w, h):
+    """Dockie's eyes for a given mood, shrunk to fit a row of the herd screen."""
+    big = Image.new("1", (W, H), 255)
+    eyes.draw(ImageDraw.Draw(big), md if md in eyes_moods() else "work", 0, False, lambda size: font(size, True))
+    small = big.crop((4, 18, 126, 104)).convert("L").resize((w, h), Image.LANCZOS)
+    return small.point(lambda v: 255 if v > 150 else 0).convert("1")
+
+
+def eyes_moods():
+    from moods import MOOD_WORDS
+    return MOOD_WORDS
+
+
+def herd_screen(st, h, name="Dockie"):
+    """Every Dockie in the house as a row: its eyes, name, a bar for its speed, and the number.
+    The bars are drawn against the fastest one, so you can see at a glance who is pulling hardest."""
+    img, d = blank()
+    t = h.get("totals", {})
+    top_bar(d, f"THE HERD  x{t.get('count', 1)}", st)
+    me = {"name": name, "rate": st.get("hashrate", 0) or 0, "mood": mood(st), "temp": st.get("temp"),
+          "cores": [st.get("active_threads", 0), st.get("threads", 0)], "me": True}
+    rows = [me] + sorted(h["peers"], key=lambda p: -(p.get("rate") or 0))[:3]
+    top_y, bot_y = 17, H - 16
+    rh = (bot_y - top_y) // len(rows)                 # 2 Dockies get tall rows, 4 get slim ones
+    fastest = max([r.get("rate") or 0 for r in rows] + [1])
+    eh = min(rh - 4, 30)
+    ew = int(eh * 122 / 86)
+    bx0, bx1 = ew + 76, W - 72
+    for i, r in enumerate(rows):
+        y = top_y + i * rh
+        if i:
+            for x in range(3, W - 3, 3):                # a dotted line between rows
+                d.point((x, y), fill=0)
+        cy = y + rh // 2
+        img.paste(mini_eyes(r.get("mood") or "work", ew, eh), (3, cy - eh // 2 + 1))
+        nm = str(r.get("name", "Dockie"))[:10]
+        sub = []
+        if r.get("temp"):
+            sub.append(f"{r['temp']:.0f}°C")
+        co = r.get("cores")
+        if co and co[1]:
+            sub.append(f"{co[0]}/{co[1]}")
+        if r.get("me"):
+            sub.append("me")
+        if rh >= 24:
+            d.text((ew + 8, cy - 12), nm, font=F["mb"], fill=0)
+            d.text((ew + 8, cy + 2), " ".join(sub), font=F["xs"], fill=0)
+        else:
+            d.text((ew + 8, cy - 6), nm, font=F["sb"], fill=0)
+        # the bar: an outline the full width, filled as far as this Dockie's share of the fastest
+        bh = 8 if rh >= 24 else 6
+        d.rounded_rectangle([bx0, cy - bh // 2, bx1, cy + bh // 2], radius=2, outline=0, fill=255)
+        fill = int((bx1 - bx0 - 2) * min(1.0, (r.get("rate") or 0) / fastest))
+        if fill > 1:
+            d.rectangle([bx0 + 1, cy - bh // 2 + 1, bx0 + 1 + fill, cy + bh // 2 - 1], fill=0)
+        v = human(r.get("rate") or 0, "H/s")
+        d.text((W - 3 - d.textlength(v, font=F["mb"]), cy - 7), v, font=F["mb"], fill=0)
+    d.line([0, H - 15, W, H - 15], fill=0)
+    d.text((3, H - 13), "TOGETHER", font=F["sb"], fill=0)
+    tot = human(t.get("rate", 0), "H/s")
+    o = odds(dict(st, hashrate=t.get("rate", 0)))
+    right = tot + (f"   1 in {human(1 / o[0])} today" if o else "")
+    d.text((W - 3 - d.textlength(right, font=F["sb"]), H - 13), right, font=F["sb"], fill=0)
+    return img
 
 
 HERD_FILE = os.environ.get("BTC_LOTTO_HERD", "/var/lib/btc-lotto-web/herd.json")
