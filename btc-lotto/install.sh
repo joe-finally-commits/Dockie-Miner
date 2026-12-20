@@ -1,0 +1,202 @@
+#!/bin/bash
+# btc-lotto installer for Raspberry Pi OS (Pi Zero 2 W + Waveshare 2.13" e-Paper HAT).
+#   sudo bash install.sh        (safe to run again to update; keeps your settings and stats)
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "Run with sudo:  sudo bash install.sh"; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+APP=/opt/btc-lotto
+CDIR=/etc/btc-lotto
+CONF=$CDIR/btc-lotto.ini
+
+echo "==> Installing packages"
+apt-get update -qq
+apt-get install -y -qq python3 python3-pil python3-spidev python3-gpiozero python3-rpi.gpio python3-lgpio \
+  fonts-dejavu-core git avahi-daemon unattended-upgrades >/dev/null \
+  || apt-get install -y python3 python3-pil python3-spidev python3-gpiozero fonts-dejavu-core git avahi-daemon
+systemctl enable --now avahi-daemon >/dev/null 2>&1 || true    # makes http://<name>.local work
+
+echo "==> Turning on SPI (the screen's connection)"
+raspi-config nonint do_spi 0 || true
+
+echo "==> Getting the Waveshare screen driver"
+mkdir -p "$APP"
+if [ ! -d "$APP/waveshare_epd" ]; then
+  T=$(mktemp -d)
+  git clone -q --depth 1 --filter=blob:none --sparse https://github.com/waveshareteam/e-Paper "$T/ep"
+  git -C "$T/ep" sparse-checkout set RaspberryPi_JetsonNano/python/lib/waveshare_epd
+  cp -r "$T/ep/RaspberryPi_JetsonNano/python/lib/waveshare_epd" "$APP/"
+  rm -rf "$T"
+fi
+
+echo "==> Installing btc-lotto"
+install -m 755 "$HERE/miner.py" "$HERE/display.py" "$HERE/web.py" "$APP/"
+install -m 644 "$HERE/moods.py" "$APP/"
+install -m 755 "$HERE/updater.py" "$APP/"
+install -m 644 "$HERE/VERSION" "$APP/"
+id btclotto >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin btclotto
+
+# settings live in /etc/btc-lotto/ (the settings page may write there, nothing else)
+install -d -m 775 -o root -g btclotto "$CDIR"
+[ -f /etc/btc-lotto.ini ] && [ ! -f "$CONF" ] && mv /etc/btc-lotto.ini "$CONF"
+if [ ! -f "$CONF" ]; then
+  cp "$HERE/btc-lotto.ini.example" "$CONF"
+  read -rp "Your Bitcoin RECEIVING address (or press Enter to add it on the settings page later): " ADDR || true
+  if [[ "${ADDR:-}" =~ ^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$ ]]; then
+    sed -i "s|^address =.*|address = $ADDR|" "$CONF"
+  elif [ -n "${ADDR:-}" ]; then
+    echo "   That doesn't look like a Bitcoin address - add it on the settings page instead."
+  fi
+  read -rp "Name your miner (press Enter for Dockie): " NAME || true
+  NAME="$(echo "${NAME:-Dockie}" | tr -cd 'A-Za-z0-9 _-' | cut -c1-12)"
+  sed -i "s|^name =.*|name = ${NAME:-Dockie}|" "$CONF"
+fi
+grep -q '^stats_dir' "$CONF" || sed -i 's|^\[paths\]|[paths]\nstats_dir = /run/btc-lotto|' "$CONF"
+grep -q '^\[paths\]' "$CONF" || printf '\n[paths]\nstate_dir = /var/lib/btc-lotto\nstats_dir = /run/btc-lotto\n' >> "$CONF"
+chown btclotto:btclotto "$CONF"; chmod 644 "$CONF"
+
+cat > /etc/systemd/system/btc-lotto-miner.service <<UNIT
+[Unit]
+Description=btc-lotto solo Bitcoin miner
+StartLimitIntervalSec=0
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 $APP/miner.py $CONF
+Restart=always
+RestartSec=3
+Nice=15
+DynamicUser=yes
+StateDirectory=btc-lotto
+RuntimeDirectory=btc-lotto
+RuntimeDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/systemd/system/btc-lotto-web.service <<UNIT
+[Unit]
+Description=btc-lotto settings page
+StartLimitIntervalSec=0
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 $APP/web.py
+Environment=BTC_LOTTO_CONF=$CONF
+Restart=always
+RestartSec=3
+User=btclotto
+Group=btclotto
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+StateDirectory=btc-lotto-web
+StateDirectoryMode=0755
+ReadWritePaths=$CDIR
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=80M
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/systemd/system/btc-lotto-display.service <<UNIT
+[Unit]
+Description=btc-lotto e-paper display
+StartLimitIntervalSec=0
+After=btc-lotto-miner.service btc-lotto-web.service
+
+[Service]
+WorkingDirectory=$APP
+Environment=PYTHONPATH=$APP
+ExecStart=/usr/bin/python3 $APP/display.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/systemd/system/btc-lotto-update.service <<UNIT
+[Unit]
+Description=btc-lotto auto-update (checks GitHub for a new version)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 $APP/updater.py
+Nice=10
+TimeoutStartSec=45min
+UNIT
+
+cat > /etc/systemd/system/btc-lotto-update.timer <<UNIT
+[Unit]
+Description=Check for btc-lotto updates nightly and soon after boot
+
+[Timer]
+OnBootSec=15min
+OnCalendar=*-*-* 03:20
+RandomizedDelaySec=40min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+# the settings page's "Check for updates now" button drops this file
+cat > /etc/systemd/system/btc-lotto-update.path <<UNIT
+[Unit]
+Description=btc-lotto "check for updates now" button
+
+[Path]
+PathExists=/var/lib/btc-lotto-web/update-now
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+mkdir -p /var/lib/btc-lotto-update
+
+echo "==> Set-and-forget tweaks"
+# never give up restarting a service (StartLimitIntervalSec=0 above); and if the whole Pi ever
+# freezes, the hardware watchdog reboots it, and everything starts again by itself
+mkdir -p /etc/systemd/system.conf.d /etc/systemd/journald.conf.d
+printf '[Manager]\nRuntimeWatchdogSec=15s\nRebootWatchdogSec=2min\n' > /etc/systemd/system.conf.d/btc-lotto-watchdog.conf
+# keep logs small so the SD card never fills up
+printf '[Journal]\nSystemMaxUse=50M\n' > /etc/systemd/journald.conf.d/btc-lotto.conf
+systemctl restart systemd-journald || true
+# Wi-Fi power saving makes Pi Zeros drop off the network now and then - turn it off
+if [ -d /etc/NetworkManager/conf.d ]; then
+  printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/btc-lotto-wifi.conf
+  systemctl reload NetworkManager 2>/dev/null || true
+fi
+# security updates install themselves (no automatic reboots)
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
+systemctl daemon-reexec
+
+systemctl daemon-reload
+systemctl enable btc-lotto-miner btc-lotto-web btc-lotto-display >/dev/null
+systemctl enable --now btc-lotto-update.timer btc-lotto-update.path >/dev/null 2>&1 || true
+systemctl restart btc-lotto-web btc-lotto-miner btc-lotto-display
+sleep 3
+echo
+echo "Done! In about a minute the screen shows the settings address and PIN:"
+echo "    http://$(hostname).local     (or http://$(hostname -I | awk '{print $1}'))"
+echo "    PIN: $(cat /var/lib/btc-lotto-web/pin 2>/dev/null || echo 'see the screen')"
+echo "Logs:  journalctl -u btc-lotto-miner -f     (Ctrl+C to stop)"
+echo "Everything starts by itself after a power cut or reboot - no need to log in again."
+echo "If the screen stays blank, run:  sudo reboot"

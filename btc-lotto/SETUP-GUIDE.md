@@ -1,0 +1,123 @@
+# Dockie — the desktop Bitcoin lottery miner: full build guide
+
+## 1. What you need
+
+| Part | Notes |
+|---|---|
+| Raspberry Pi Zero 2 W | **with the GPIO header soldered on** ("Zero 2 WH"), or solder one yourself |
+| Waveshare 2.13" e-Paper HAT, V4 (250×122, black/white) | the Pwnagotchi screen; usually comes with standoffs and screws |
+| microSD card, 8 GB+ | |
+| 5 V 2.5 A micro-USB power supply | |
+| **Right-angle (90°) micro-USB cable**, angled DOWN | only 13 mm of space under the board |
+| Small heatsink for the Pi's chip, **6 mm tall or less** | it mines 24/7 |
+| 4 × M2.5 screws, about 18 mm (self-tapping or machine) | or strong double-sided foam tape instead |
+| 1.75 mm 3D-printer filament offcut | two 49 mm pieces become the door hinge pins |
+
+## 2. The case
+
+**Outside: 112 mm long × 48 mm wide × 52 mm tall** (about the size of a deck of cards on its side).
+It's a scale model of a 20 ft shipping container.
+
+* Inside space: about 104 × 42 × 47 mm
+* Screen window: 50 × 25 mm, in one long side
+* Two cargo doors at the back that open, on filament hinge pins
+* Lift-off roof (it also keeps the hinge pins in)
+* Vents in the roof, back wall and floor; cable exits under the doors
+
+### Print it (PLA is fine)
+Layer 0.2 mm, 3 walls, 15 % infill. Container orange, red or blue looks great.
+
+| File | How to place it | Supports |
+|---|---|---|
+| body.stl | upright, as it opens | none (the window top is a 50 mm bridge) |
+| roof.stl | as it opens (the top face is on the bed) | none |
+| door_left.stl, door_right.stl | **standing upright** on their bottom edge | none, but use a **brim** |
+
+Clean any stringing out of the hinge holes with a 2 mm drill bit or a straightened paperclip.
+
+## 3. Flash the SD card
+1. Install **Raspberry Pi Imager** on your PC.
+2. Device: **Raspberry Pi Zero 2 W**. OS: **Raspberry Pi OS (other) → Raspberry Pi OS Lite (64-bit)**. Storage: your SD card.
+3. Click **Next → Edit settings**:
+   * Hostname: **btc-lotto** (this becomes the web address http://btc-lotto.local)
+   * Username and password: your choice (write them down)
+   * Wi-Fi: your network name and password, country **GB**
+   * Services tab: **Enable SSH** (use password authentication)
+4. **Save → Yes** and let it write the card.
+
+## 4. Put the electronics together (outside the case first)
+1. Stick the **heatsink** on the Pi's main chip (the square silver chip in the middle).
+2. Screw the standoffs that came with the screen into the Pi's 4 corner holes.
+3. Push the **e-Paper HAT** onto the Pi's pins, screen facing away from the Pi.
+4. Put in the SD card, plug in power, and wait about 2 minutes for the first start-up.
+
+## 5. Install the software
+On your PC (PowerShell), with **btc-lotto.tgz** in Downloads (use the username you picked):
+```
+cd $HOME\Downloads
+scp btc-lotto.tgz YOURUSER@btc-lotto.local:
+ssh YOURUSER@btc-lotto.local
+```
+(First time it asks "continue connecting?": type **yes**. Then your password.)
+
+Then on the Pi:
+```
+tar xzf btc-lotto.tgz
+cd btc-lotto
+sudo bash install.sh
+```
+It asks for your **Bitcoin receiving address** (press Enter to add it later on the web page) and a
+**name** (Enter = Dockie). At the end it prints the web address and the PIN. Takes ~10 minutes.
+
+## 6. Set it up from your phone
+1. The screen shows **SET ME UP** or **SETTINGS** with the address and a **PIN**.
+2. On a phone or PC on the same Wi-Fi, open **http://btc-lotto.local**
+   (or the `http://192.168...` address shown under it).
+3. Type the PIN, fill in your Bitcoin **receiving** address (copy it from your wallet app), press **Save**.
+4. Within a minute Dockie starts mining and the face appears.
+
+If the picture is upside down once it's in the case, tick **Turn the picture upside down** and Save.
+
+## 7. Fit it in the case
+1. Unplug the power and lift the roof off.
+2. Hold the Pi + screen stack inside, **screen against the window**, with:
+   * the Pi's **micro-USB ports at the bottom** (pointing at the floor)
+   * the **SD card end towards the closed end** of the container (away from the doors)
+3. Fix it: screw the 4 M2.5 screws from the back, through the Pi, the standoffs and the screen board,
+   into the 4 posts on the inside of the window wall. Snug, not tight. Or use foam tape.
+   If the screen sits off-centre in the window, see "Adjusting the window" below.
+4. Plug the **right-angle cable into the port marked PWR IN** (the one nearest the corner, not the
+   middle "USB" one), run the cable along the floor and out through the notch under the doors.
+5. Hang the doors: line up each door's knuckles with the post's knuckles and push a **49 mm piece of
+   filament** down through the hole in the top of the corner post, through all the knuckles.
+6. Put the roof back on (its rim drops inside the walls and keeps the pins in). Plug in the power.
+
+## 8. Everyday
+* Status and settings: **http://btc-lotto.local** on your phone. The PIN shows on the screen only until
+  your Bitcoin address is saved. Forgotten it? On the Pi: `sudo cat /var/lib/btc-lotto-web/pin`
+* The home screen (face, speed, best, shares) updates itself every
+  5 seconds. Every 15 minutes it peeks at today's odds, the Bitcoin network and the log book for a few
+  seconds each - change how often (or turn it off) on the Settings page.
+* Live log (on the Pi): `journalctl -u btc-lotto-miner -f` (Ctrl+C to stop)
+* Updates install themselves overnight from https://github.com/joe-finally-commits/dockie-miner
+  (turn off or "Check for updates" on the Settings page). If an update doesn't start properly it is
+  rolled back automatically. Settings and stats are always kept.
+* Power: about 2–3 W, a few pounds a year.
+
+## Troubleshooting
+| Problem | Fix |
+|---|---|
+| Screen stays blank | `sudo reboot`; check the HAT is pushed fully onto all 40 pins |
+| Screen is garbled | older screen: set **Screen** to V3 on the settings page |
+| `btc-lotto.local` won't open | find the Pi's address in your router's device list and open `http://` + that |
+| Face says it's hot | check the heatsink; lower **CPU cores** to 3 on the settings page |
+| "Can't reach any pool" | Wi-Fi problem; check the Pi is in range |
+
+## Adjusting the window
+If the glass sits off-centre, open `btc-container/btc-container.scad`, change `win_dx` (left/right) or
+`win_dz` (up/down) in mm, and export the body again:
+`openscad -D 'part="body"' -o body.stl btc-container.scad`
+
+## Honest odds
+Roughly a 1 in 10,000,000,000,000 chance per day of winning a block (3.125 BTC + fees, paid straight
+to your address by the solo pool). It's a lottery ticket that costs pennies, not an investment.

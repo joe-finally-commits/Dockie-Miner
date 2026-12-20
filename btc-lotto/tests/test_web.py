@@ -1,0 +1,167 @@
+"""Run: python3 tests/test_web.py   - starts the settings page on a spare port and attacks it."""
+import configparser, http.client, os, re, shutil, socket, subprocess, sys, tempfile, time
+from urllib.parse import urlencode
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+import web
+
+ok = 0
+def check(cond, what):
+    global ok
+    if not cond:
+        raise SystemExit("FAIL: " + what)
+    ok += 1
+    print("  ok -", what)
+
+# --- unit checks: who may connect, which Host names are accepted ---
+for ip, want in [("192.168.1.40", True), ("10.0.0.5", True), ("172.16.3.4", True), ("127.0.0.1", True),
+                 ("::ffff:192.168.1.40", True), ("fe80::1%eth0", True), ("100.101.102.103", True),
+                 ("8.8.8.8", False), ("::ffff:8.8.8.8", False), ("2a00:1450::1", False), ("garbage", False)]:
+    check(web.client_allowed(ip) == want, f"client {ip} allowed={want}")
+import ipaddress
+home = [ipaddress.ip_network("2a0e:97c0:3e1:4400::/64"), ipaddress.ip_network("192.168.1.0/24")]
+for ip, want in [("2a0e:97c0:3e1:4400:1c2b:3d4e:5f60:7a8b", True), ("2a0e:97c0:3e1:9999::5", False),
+                 ("2001:4860:4860::8888", False), ("192.168.1.40", True), ("81.2.69.160", False)]:
+    check(web.client_allowed(ip, home) == want, f"client {ip} on/off the home network: allowed={want}")
+me = socket.gethostname()
+for host, want in [(f"{me}.local", True), (f"{me}.local:8088", True), (me, True), ("192.168.1.10", True),
+                   ("192.168.1.10:80", True), ("evil.com", False), (f"{me}.local.evil.com", False), ("", False)]:
+    check(web.host_allowed(host, "192.168.1.10") == want, f"Host '{host}' accepted={want}")
+
+# --- start the real server ---
+d = tempfile.mkdtemp()
+conf = os.path.join(d, "conf", "btc-lotto.ini"); os.makedirs(os.path.dirname(conf))
+shutil.copy(os.path.join(HERE, "..", "btc-lotto.ini.example"), conf)
+before = open(conf).read()
+s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+env = dict(os.environ, BTC_LOTTO_CONF=conf, BTC_LOTTO_WEB_DIR=os.path.join(d, "web"), BTC_LOTTO_PORT=str(port))
+srv = subprocess.Popen([sys.executable, os.path.join(HERE, "..", "web.py")], env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+time.sleep(1.5)
+PIN = open(os.path.join(d, "web", "pin")).read().strip()
+check(re.fullmatch(r"\d{6}", PIN) is not None, "a 6-digit PIN was created")
+
+def req(method, path, body=None, cookie=None, host=None, ctype="application/x-www-form-urlencoded"):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    h = {"Host": host or f"{me}.local:{port}"}
+    if cookie: h["Cookie"] = cookie
+    if body is not None:
+        body = body if isinstance(body, (bytes, str)) else urlencode(body)
+        h["Content-Type"] = ctype
+    c.request(method, path, body=body, headers=h)
+    r = c.getresponse(); data = r.read().decode(); c.close()
+    return r, data
+
+try:
+    r, b = req("GET", "/")
+    check(r.status == 200 and "PIN" in b and "Dockie" in b, "login page shows")
+    check("default-src 'none'" in r.getheader("Content-Security-Policy", "") and r.getheader("X-Frame-Options") == "DENY", "security headers set")
+    r, _ = req("GET", "/", host="evil.example.com")
+    check(r.status == 421, "wrong Host name refused (DNS-rebinding protection)")
+    r, b = req("GET", "/")
+    check("lotto" not in (r.getheader("Set-Cookie") or ""), "no session without the PIN")
+    r, _ = req("POST", "/save", {"name": "Hacked"})
+    check(r.status == 303 and open(conf).read() == before, "saving without logging in does nothing")
+
+    r, b = req("POST", "/login", {"pin": "000000" if PIN != "000000" else "111111"})
+    check(r.status == 401 and "PIN isn" in b, "wrong PIN refused")
+    r, _ = req("POST", "/login", {"pin": PIN})
+    cookie = (r.getheader("Set-Cookie") or "").split(";")[0]
+    sc = r.getheader("Set-Cookie") or ""
+    check(r.status == 303 and cookie.startswith("lotto=") and "HttpOnly" in sc and "SameSite=Strict" in sc, "right PIN logs in with a safe cookie")
+    r, b = req("GET", "/", cookie=cookie)
+    csrf = re.search(r'name="csrf" value="([^"]+)"', b).group(1)
+    check(r.status == 200 and "Rotate the screen" in b and 'http-equiv="refresh"' in b and "Add your Bitcoin address" in b,
+          "status page shows when logged in (self-updating, asks for an address)")
+    check("Found a Bitcoin block?" in b and "Not yet" in b and "YES!" not in b, "win box says 'Not yet'")
+    r, b = req("GET", "/settings", cookie=cookie)
+    check(r.status == 200 and "Bitcoin receiving address" in b and 'name="extra"' in b, "settings page shows when logged in")
+
+    good = {"csrf": csrf, "name": "Dockie", "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+            "pool1": "public-pool.io:21496", "pool2": "solo.ckpool.org:3333", "worker": "lotto", "threads": "2",
+            "temp_limit": "70", "model": "epd2in13_V4", "extra": "15", "new_pin": "", "auto_update": "yes"}
+    r, _ = req("POST", "/save", dict(good, csrf="forged"), cookie=cookie)
+    check(r.status == 403 and open(conf).read() == before, "forged form (bad CSRF token) refused")
+    r, _ = req("POST", "/save", dict(good, csrf=""), cookie=cookie)
+    check(r.status == 403, "form with no CSRF token refused")
+
+    attacks = {
+        "address": ["bc1qbad!", "hello", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\n[miner]\naddress = 1Evil"],
+        "name": ["<script>alert(1)</script>", "x" * 13, "Dock\n[paths]"],
+        "pool1": ["evil.com:99999", "a b:1", "pool.io:21496\npools = evil:1", "http://x.com:80"],
+        "worker": ["w;rm -rf /", ""], "threads": ["0", "99", "two"], "temp_limit": ["200", "-5"],
+        "model": ["../../etc/passwd", "epd9in7"], "extra": ["1", "99999", "<b>"], "new_pin": ["12", "abcdef"],
+    }
+    for field, vals in attacks.items():
+        for v in vals:
+            r, b = req("POST", "/save", dict(good, **{field: v}), cookie=cookie)
+            check(r.status == 400 and open(conf).read() == before and "<script>alert" not in b,
+                  f"bad {field} {v[:30]!r} refused, file unchanged, nothing echoed raw")
+    r, _ = req("POST", "/save", b"x" * 20000, cookie=cookie)
+    check(r.status == 400, "oversized request refused")
+    r, _ = req("POST", "/save", '{"name":"x"}', cookie=cookie, ctype="application/json")
+    check(r.status == 400, "non-form request refused")
+
+    r, _ = req("POST", "/save", dict(good, name="Satoshi_2", rotate="yes"), cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check(r.status == 303 and c["display"]["name"] == "Satoshi_2" and c["miner"]["address"] == good["address"]
+          and c["miner"]["threads"] == "2" and c["display"]["rotate"] == "yes"
+          and c["miner"]["pools"] == "public-pool.io:21496, solo.ckpool.org:3333"
+          and c["paths"]["stats_dir"] == "/run/btc-lotto" and c["display"]["extra_screens"] == "15"
+          and not c.has_option("display", "seconds_per_screen"), "valid settings saved exactly (and other settings kept)")
+    check(oct(os.stat(conf).st_mode & 0o777) == "0o644", "config file stays readable by the miner (644)")
+    r, b = req("GET", "/settings?saved=1", cookie=cookie)
+    check("Saved!" in b and 'value="Satoshi_2"' in b, "page confirms the save")
+    r, b = req("GET", "/", cookie=cookie)
+    check(good["address"] in b and "mempool.space/address/" + good["address"] in b and "Satoshi_2" in b,
+          "status page shows the payout address with a balance-check link")
+    r, _ = req("POST", "/save", dict(good, extra="off", rotate="yes", name="Satoshi_2"), cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check(r.status == 303 and c["display"]["extra_screens"] == "off", "extra screens can be turned off")
+
+    r, b = req("GET", "/settings", cookie=cookie)
+    check('name="auto_update" value="yes" checked' in b and "Check for updates" in b, "updates card shows (auto on by default)")
+    r, _ = req("POST", "/update", {"csrf": "forged"}, cookie=cookie)
+    check(r.status == 403 and not os.path.exists(os.path.join(d, "web", "update-now")), "update button needs a valid CSRF token")
+    r, _ = req("POST", "/update", {"csrf": csrf}, cookie=cookie)
+    check(r.status == 303 and os.path.exists(os.path.join(d, "web", "update-now")), "update button asks the updater to check now")
+    r, b = req("GET", "/settings?checking=1", cookie=cookie)
+    check("Checking for updates now" in b, "page confirms the check")
+    nf = {k: v for k, v in dict(good, name="Satoshi_2", rotate="yes").items() if k != "auto_update"}
+    r, _ = req("POST", "/save", nf, cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check(c["update"]["auto"] == "no", "unticking automatic updates is saved")
+    r, _ = req("POST", "/save", dict(good, name="Satoshi_2", rotate="yes", auto_update="yes"), cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check(c["update"]["auto"] == "yes", "ticking automatic updates is saved")
+    r, _ = req("POST", "/rotate", {"csrf": csrf}, cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check(r.status == 303 and c["display"]["rotate"] == "no" and c["miner"]["address"] == good["address"], "rotate button flips the screen (and keeps other settings)")
+    r, _ = req("POST", "/rotate", {"csrf": "forged"}, cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check(r.status == 403 and c["display"]["rotate"] == "no", "rotate needs a valid CSRF token")
+    r, b = req("GET", "/?rotated=1", cookie=cookie)
+    check("Flipped!" in b and "Rotate the screen" in b, "page shows the rotate button and confirmation")
+    r, _ = req("POST", "/save", dict(good, new_pin="24681357"), cookie=cookie)
+    check(open(os.path.join(d, "web", "pin")).read() == "24681357", "PIN can be changed")
+    r, _ = req("POST", "/login", {"pin": PIN})
+    check(r.status == 401, "old PIN no longer works")
+    for i in range(5):
+        req("POST", "/login", {"pin": "99999999"})
+    r, b = req("POST", "/login", {"pin": "24681357"})
+    check(r.status == 429 and "Too many" in b, "5 wrong PINs lock the login (even the right PIN waits)")
+
+    r, _ = req("POST", "/logout", {"csrf": csrf}, cookie=cookie)
+    r, b = req("GET", "/", cookie=cookie)
+    check("Unlock" in b, "log out ends the session")
+    r, _ = req("GET", "/../../etc/passwd")
+    check(r.status in (404, 400), "no file paths served")
+finally:
+    srv.terminate()
+# the win box turns green when a block is found
+web.CONF = conf
+web.read_stats = lambda c: {"connected": True, "time": time.time(), "block_found": True, "block_when": time.time(),
+                            "hashrate": 1.2e6, "lifetime_hashes": 3.2e11}
+page_html = web.status_page("x")
+check('class="win yes"' in page_html and "WON!" in page_html and "Not yet" not in page_html, "win box turns green and says YES")
+check("320 billion" in page_html and "1.2 million a second" in page_html, "stats in plain English")
+print(f"ALL {ok} WEB CHECKS PASSED")

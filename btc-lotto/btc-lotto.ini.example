@@ -1,0 +1,23 @@
+# btc-lotto settings. Easiest to change on the settings page (the screen shows its address).
+[miner]
+# Your Bitcoin RECEIVING address (starts bc1, 1 or 3). Never put keys or seed words here.
+address =
+# Solo pools, tried in order. You keep the whole block reward if you win.
+pools = public-pool.io:21496, solo.ckpool.org:3333
+worker = lotto
+# CPU cores to use (the Pi Zero 2 W has 4) and the temperature where it eases off
+threads = 4
+temp_limit = 75
+
+[display]
+# Your miner's name (shown on screen, up to 12 letters)
+name = Dockie
+# epd2in13_V4 for the current Waveshare 2.13" HAT; epd2in13_V3 for older ones
+model = epd2in13_V4
+rotate = no
+# extra screens (odds, network, log book): off, 5, 15, 30 or 60 minutes apart
+extra_screens = 15
+
+[paths]
+state_dir = /var/lib/btc-lotto
+stats_dir = /run/btc-lotto

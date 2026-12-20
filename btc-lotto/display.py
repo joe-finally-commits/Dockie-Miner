@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""btc-lotto display - draws the miner on a Waveshare 2.13" e-Paper HAT (250x122).
+
+One home screen (face, speed, best, shares) that updates itself
+every few seconds with quick partial refreshes, plus an occasional peek at the odds, the
+Bitcoin network and the log book. The setup screen (web address + PIN) only shows until a
+Bitcoin address has been saved.
+Without the screen (or with --png FILE) it saves pictures instead, for testing."""
+import configparser, json, os, signal, socket, sys, threading, time, urllib.request
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from moods import human, duration, luck_days, mood, face, saying, odds, words  # noqa: E402
+
+W, H = 250, 122
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+
+CONF = "/etc/btc-lotto/btc-lotto.ini"
+PIN_FILE = "/var/lib/btc-lotto-web/pin"
+try:
+    VERSION = open(os.path.join(HERE, "VERSION")).read().strip()[:8]
+except OSError:
+    VERSION = "?"
+REFRESH = 5                 # seconds between home-screen updates
+FULL_EVERY = 600            # a full (flashing) refresh every 10 minutes clears e-ink ghosting
+PEEK_SECONDS = 12           # how long each extra screen stays up
+EXTRA_CHOICES = {"off": 0, "5": 5, "15": 15, "30": 30, "60": 60}   # minutes between peeks
+
+
+def font(size, bold=False, path=None):
+    try:
+        return ImageFont.truetype(path or (BOLD if bold else FONT), size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+F = {k: font(*v) for k, v in {"s": (10,), "m": (12,), "mb": (12, True), "l": (16, True),
+                              "xl": (22, True), "rate": (20, True)}.items()}
+FACE = font(30, path=MONO)
+FACE_BIG = font(36, path=MONO)
+
+
+class Net:
+    """Network facts from public APIs, fetched in the background (no keys, a few calls an hour)."""
+    def __init__(self):
+        self.data, self.at, self.busy = {}, 0, False
+
+    def _fetch(self):
+        for key, url, pick in [
+            ("height", "https://mempool.space/api/blocks/tip/height", lambda j: int(j)),
+            ("gbp", "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=gbp",
+             lambda j: float(j["bitcoin"]["gbp"])),
+            ("net_rate", "https://mempool.space/api/v1/mining/hashrate/3d", lambda j: float(j["currentHashrate"])),
+        ]:
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "btc-lotto"})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    self.data[key] = pick(json.loads(r.read().decode()))
+            except Exception:
+                pass
+        self.busy = False
+
+    def get(self):
+        if time.time() - self.at > 600 and not self.busy:
+            self.at, self.busy = time.time(), True
+            threading.Thread(target=self._fetch, daemon=True).start()
+        return self.data
+
+
+def wrap(d, text, fnt, width, lines=2):
+    out, cur = [], ""
+    for word in text.split():
+        t = (cur + " " + word).strip()
+        if d.textlength(t, font=fnt) <= width:
+            cur = t
+        else:
+            if cur:
+                out.append(cur)
+            cur = word
+    if cur:
+        out.append(cur)
+    return out[:lines]
+
+
+def blank():
+    img = Image.new("1", (W, H), 255)
+    return img, ImageDraw.Draw(img)
+
+
+def top_bar(d, left, st):
+    """Top line: text on white, thin rule underneath."""
+    d.text((3, 0), left, font=F["mb"], fill=0)
+    right = ("● " if st.get("connected") else "○ ") + time.strftime("%H:%M")
+    d.text((W - 3 - d.textlength(right, font=F["m"]), 0), right, font=F["m"], fill=0)
+    d.line([0, 15, W, 15], fill=0)
+
+
+def home_screen(st, tick, name="Dockie"):
+    """The main screen: face, speed, best, shares and what it's thinking."""
+    img, d = blank()
+    born = st.get("born")
+    top_bar(d, name + ">" + (f"  day {int((time.time() - born) // 86400) + 1}" if born else ""), st)
+    # the face, big, on the left; changes frame every refresh or two
+    d.text((2, 22), face(st, tick // 2), font=FACE, fill=0)
+    # live numbers on the right, in plain words
+    x = 132
+    d.text((x, 17), human(st.get("hashrate", 0), "H/s"), font=F["rate"], fill=0)
+    d.text((x, 39), words(st.get("hashrate", 0), True) + " guesses/sec", font=F["s"], fill=0)
+    d.text((x, 54), "total", font=F["s"], fill=0)
+    d.text((x + 30, 51), words(st.get("lifetime_hashes", 0), True), font=F["mb"], fill=0)
+    won = st.get("block_found")
+    d.text((x, 68), "won?", font=F["s"], fill=0)
+    d.text((x + 30, 65), "YES!!" if won else "not yet", font=F["mb"], fill=0)
+    # what it's saying - changes every minute or so
+    for i, line in enumerate(wrap(d, saying(st, tick // 12), F["mb"], W - 6, 1)):
+        d.text((3, 80 + i * 13), line, font=F["mb"], fill=0)
+    # bottom line
+    d.line([0, H - 15, W, H - 15], fill=0)
+    temp = st.get("temp")
+    left = f"UP {duration(st.get('uptime', 0))}" + (f"  {temp:.0f}°C" if temp else "") \
+        + f"  {st.get('active_threads', 0)}/{st.get('threads', 0)} cores"
+    d.text((3, H - 13), left, font=F["s"], fill=0)
+    pool = (st.get("pool") or "no pool").split(":")[0].replace("solo.", "")
+    pool = pool.rsplit(".", 1)[0][:12] if "." in pool else pool[:12]
+    right = f"{pool}  v{VERSION}"                 # version shows when an update has landed
+    d.text((W - 3 - d.textlength(right, font=F["s"]), H - 13), right, font=F["s"], fill=0)
+    return img
+
+
+def table_screen(title, rows, st):
+    img, d = blank()
+    top_bar(d, title, st)
+    for i, (k, v) in enumerate(rows):
+        y = 19 + i * 17
+        d.text((3, y), k, font=F["m"], fill=0)
+        d.text((W - 3 - d.textlength(v, font=F["mb"]), y), v, font=F["mb"], fill=0)
+    return img
+
+
+def extra_screens(st, net, name="Dockie"):
+    """The occasional peeks: odds, the Bitcoin network, the log book."""
+    out = []
+    img, d = blank()
+    top_bar(d, "TODAY'S ODDS", st)
+    o = odds(st)
+    if o:
+        per_day, secs = o
+        d.text((3, 20), "Chance of a block today", font=F["m"], fill=0)
+        d.text((3, 35), f"1 in {human(1 / per_day)}", font=F["xl"], fill=0)
+        d.text((3, 64), "Expected wait for a win", font=F["m"], fill=0)
+        d.text((3, 79), duration(secs), font=F["l"], fill=0)
+        nd = st.get("network_difficulty") or 0
+        share = st.get("hashrate", 0) / ((net.get("net_rate") or nd * 2 ** 32 / 600) or 1)
+        d.text((3, H - 13), f"My share of the world: {share:.1e}", font=F["s"], fill=0)
+    else:
+        d.text((3, 40), "Warming up the dice...", font=F["l"], fill=0)
+    out.append(img)
+    nd = st.get("network_difficulty") or 0
+    out.append(table_screen("BITCOIN NETWORK", [
+        ("Block height", f"{net['height']:,}" if net.get("height") else "-"),
+        ("Difficulty", human(nd) if nd else "-"),
+        ("World hashrate", human(net["net_rate"], "H/s") if net.get("net_rate") else "-"),
+        ("BTC price", f"£{net['gbp']:,.0f}" if net.get("gbp") else "-"),
+        ("Prize if I win", f"3.125 BTC ≈ £{3.125 * net['gbp']:,.0f}" if net.get("gbp") else "3.125 BTC + fees"),
+        ("Hashes tried", human(st.get("lifetime_hashes", 0)))], st))
+    bw = st.get("best_when")
+    out.append(table_screen(f"{name.upper()}'S LOG BOOK", [
+        ("Hashes tried", human(st.get("lifetime_hashes", 0))),
+        ("Shares", f"{st.get('lifetime_shares', 0):,}" + (f" ({st['lifetime_rejected']} rej)" if st.get("lifetime_rejected") else "")),
+        ("Best ever", human(st.get("best_difficulty", 0)) + (time.strftime("  %d %b", time.localtime(bw)) if bw else "")),
+        ("New bests", f"{st.get('bests_count', 0)}  (last {duration(time.time() - bw)} ago)" if bw else "none yet"),
+        ("Time mining", duration(st.get("lifetime_uptime", 0))),
+        ("Born", time.strftime("%d %b %Y", time.localtime(st["born"])) if st.get("born") else "-")], st))
+    return out
+
+
+def block_screen(tick):
+    img = Image.new("1", (W, H), 0)
+    d = ImageDraw.Draw(img)
+    d.text((8, 6), face({"block_found": True}, tick), font=FACE_BIG, fill=255)
+    d.text((8, 52), "I FOUND A BLOCK!", font=F["xl"], fill=255)
+    d.text((8, 88), "Check your wallet!", font=F["l"], fill=255)
+    return img
+
+
+def my_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 9))          # no packet is sent; just picks the LAN address
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return None
+
+
+def read_pin():
+    try:
+        with open(PIN_FILE) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def setup_screen(name):
+    """First run only: where the settings page is, and the PIN to unlock it."""
+    img, d = blank()
+    top_bar(d, f"HI! I'M {name.upper()}", {"connected": False})
+    d.text((3, 19), "Set me up - on your phone open:", font=F["m"], fill=0)
+    url = f"http://{socket.gethostname()}.local"
+    size = 16 if d.textlength(url, font=F["l"]) < W - 6 else 12
+    d.text((3, 35), url, font=font(size, True), fill=0)
+    ip = my_ip()
+    d.text((3, 56), f"or http://{ip}" if ip else "(not on Wi-Fi yet)", font=F["m"], fill=0)
+    pin = read_pin()
+    d.text((3, 76), "PIN", font=F["m"], fill=0)
+    d.text((33, 70), pin or "starting...", font=F["xl"], fill=0)
+    d.line([0, H - 15, W, H - 15], fill=0)
+    d.text((3, H - 13), "Add your Bitcoin address there!", font=F["mb"], fill=0)
+    return img
+
+
+class Screen:
+    def __init__(self, model, rotate):
+        self.rotate = rotate
+        self.epd = None
+        self.last = None
+        self.full_at = 0
+        try:
+            mod = __import__("waveshare_epd." + model, fromlist=["EPD"])
+            self.epd = mod.EPD()
+            self.epd.init()
+            self.epd.Clear(0xFF)
+        except Exception as e:
+            print(f"no e-paper screen ({e}); saving pictures to /tmp/btc-lotto-screen.png instead", flush=True)
+
+    def show(self, img, full=False):
+        if self.rotate:
+            img = img.rotate(180)
+        full = full or time.time() - self.full_at > FULL_EVERY
+        raw = img.tobytes()
+        if raw == self.last and not full:
+            return                                  # nothing changed - leave the e-ink alone
+        self.last = raw
+        if not self.epd:
+            img.save("/tmp/btc-lotto-screen.png")
+            return
+        buf = self.epd.getbuffer(img)
+        if full:
+            self.epd.init()
+            self.epd.displayPartBaseImage(buf)     # full refresh, clears ghosting
+            self.full_at = time.time()
+        else:
+            self.epd.displayPartial(buf)           # quick, no flash
+
+    def off(self, img=None):
+        if self.epd:
+            if img is not None:
+                self.show(img, True)
+            self.epd.sleep()
+
+
+def read_config():
+    cfg = configparser.ConfigParser()
+    cfg.read(CONF)
+    dc = cfg["display"] if cfg.has_section("display") else {}
+    extra = str(dc.get("extra_screens", "15")).strip().lower()
+    return {
+        "model": dc.get("model", "epd2in13_V4"),
+        "rotate": dc.get("rotate", "no").lower() in ("yes", "true", "1"),
+        "extra": EXTRA_CHOICES.get(extra, 15),
+        "name": (dc.get("name", "Dockie") or "Dockie").strip()[:12],
+        "address": cfg.get("miner", "address", fallback="").strip(),
+        "stats": os.path.join(cfg.get("paths", "stats_dir", fallback=cfg.get("paths", "state_dir", fallback="/run/btc-lotto")), "stats.json"),
+    }
+
+
+def read_stats(path):
+    try:
+        with open(path) as f:
+            st = json.load(f)
+        if time.time() - st.get("time", 0) > 120:
+            st["connected"] = False           # miner not running / restarting
+        return st
+    except Exception:
+        return {"connected": False}
+
+
+def main():
+    if "--png" in sys.argv:                       # test mode: render every screen from a stats file
+        st = json.load(open(sys.argv[sys.argv.index("--png") + 1]))
+        pics = [home_screen(st, t, "Dockie") for t in (0, 1, 24)] + extra_screens(st, Net().data, "Dockie") \
+            + [setup_screen("Dockie"), block_screen(0)]
+        for i, img in enumerate(pics):
+            img.save(f"screen{i + 1}.png")
+        return
+
+    c = read_config()
+    scr = Screen(c["model"], c["rotate"])
+    net = Net()
+    running = [True]
+    signal.signal(signal.SIGTERM, lambda *_: running.__setitem__(0, False))
+    tick, full = 0, True
+    next_peek = time.time() + 60 * (c["extra"] or 1)
+    peek = []                                     # extra screens waiting to be shown
+    conf_mt = None
+    while running[0]:
+        try:
+            mt = os.path.getmtime(CONF)
+        except OSError:
+            mt = None
+        if mt != conf_mt:                         # settings saved: reload and redraw cleanly
+            if conf_mt is not None:
+                full = True
+            conf_mt = mt
+            c = read_config()
+            scr.rotate = c["rotate"]
+            next_peek = time.time() + 60 * (c["extra"] or 1)
+            peek = []
+        wait = REFRESH
+        if not c["address"]:
+            pic = setup_screen(c["name"])         # first run only
+        else:
+            st = read_stats(c["stats"])
+            if st.get("block_found"):
+                pic, peek = block_screen(tick), []
+            elif peek or (c["extra"] and time.time() >= next_peek):
+                if not peek:
+                    peek = extra_screens(st, net.get(), c["name"])
+                pic, wait = peek.pop(0), PEEK_SECONDS
+                if not peek:                      # last one: next peek counts from when this ends
+                    next_peek = time.time() + PEEK_SECONDS + 60 * c["extra"]
+            else:
+                if c["extra"]:
+                    net.get()                     # keep network facts fresh in the background
+                pic = home_screen(st, tick, c["name"])
+        scr.show(pic, full)
+        full = False
+        tick += 1
+        for _ in range(wait * 2):
+            if not running[0]:
+                break
+            time.sleep(0.5)
+            try:
+                if os.path.getmtime(CONF) != conf_mt:
+                    break
+            except OSError:
+                pass
+    img, d = blank()
+    top_bar(d, c["name"] + ">", {"connected": False})
+    d.text((2, 24), "(ᴗ_ᴗ)", font=FACE, fill=0)
+    d.text((132, 34), "Dock closed", font=F["l"], fill=0)
+    d.text((132, 54), "for now", font=F["l"], fill=0)
+    scr.off(img)
+
+
+if __name__ == "__main__":
+    main()
