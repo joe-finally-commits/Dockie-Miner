@@ -53,3 +53,27 @@ Re-export: `openscad -D 'part="body"' -D tall=1 [-D fan=30] -o body-tall.stl btc
 and `openscad -D 'part="sled"' -D tall=1 -o sled.stl btc-container.scad`.
 
 ![tall](preview-tall.png)
+
+## Raspberry Pi 3B+ version (no screen, fan in the roof)
+`pi3-body.stl`, `pi3-roof.stl`, `pi3-door_left.stl`, `pi3-door_right.stl` - a separate, bigger
+container for a **Pi 3B+ running Dockie with no screen** (choose "No screen" when you install).
+**120 x 66 x 44 mm** with the roof: low and wide, but still looks like a container.
+
+| File | Print | Notes |
+|---|---|---|
+| pi3-body.stl | upright, as is | no supports |
+| pi3-roof.stl | top face on the bed | lifts off; the fan screws to its underside |
+| pi3-door_left.stl / pi3-door_right.stl | standing upright, use a brim | same hinged cargo doors |
+
+* **Board:** the Pi lies flat on 4 posts, 4 mm off the floor. Four M2.5 self-tapping screws (~6 mm).
+* **Ports:** Ethernet and both USB stacks come out of the closed end; power, HDMI and audio out of
+  one long side. The microSD faces the doors: open them and it's right there.
+* **Fan:** the same **30 mm 5V fan** as the small case, screwed **under the roof**, sticker side
+  facing down so it blows onto the board. Air leaves through the wall and floor vents. Plug it
+  straight into the Pi's pins: red on pin 4 (5V), black on pin 6 (ground) - no adapter needed.
+  Leave a little slack in the lead, because the fan lifts off with the roof.
+* **Heatsink:** anything up to ~15 mm tall fits under the fan.
+* **Hinge pins:** two **41 mm** pieces of 1.75 mm filament.
+* No fan: `openscad -D 'part="roof"' -D fan=0 -o pi3-roof.stl pi3-container.scad`
+
+![pi3](pi3-preview.png)
