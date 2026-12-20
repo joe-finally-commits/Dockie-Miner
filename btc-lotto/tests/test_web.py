@@ -224,9 +224,43 @@ web.status_page("x")
 check(not os.path.exists(os.path.join(ud, "check-now")), "...but not when it looked recently")
 web.ask_for_update_check(force=True)
 check(os.path.exists(os.path.join(ud, "check-now")), "logging in always asks for a look")
+p_ = web.status_page("x")
+check("Looking for updates" in p_ and 'content="5"' in p_, "while it looks, the home page says so and refreshes in 5 seconds")
+os.remove(os.path.join(ud, "check-now"))
 now = time.time()
 web.read_stats = lambda c: {"connected": True, "time": now, "hashrate": 1.2e6, "lifetime_hashes": 3.2e11, "temp": 60,
                             "history": [[now - 3600 * i, 1.2e6 + i * 1000, 55 + i % 5] for i in range(24, 0, -1)]}
+# running with no screen at all
+cfg_ = web.load_cfg(); cfg_["display"]["model"] = "none"; web.save_cfg(cfg_)
+p_ = web.status_page("x")
+check("No screen fitted" in p_ and "Rotate the screen" not in p_, "with no screen, the page says so and drops the rotate button")
+check('value="none"' in web.settings_page("x") and "No screen" in web.settings_page("x"), "'No screen' is an option in settings")
+v_, e_ = web.validate({"name": ["Dockie"], "address": ["bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"],
+                       "pool1": ["public-pool.io:21496"], "worker": ["lotto"], "threads": ["2"],
+                       "temp_limit": ["75"], "model": ["none"], "extra": ["15"]})
+check(not e_ and v_["model"] == "none", "'No screen' saves without complaint")
+cfg_["display"]["model"] = "epd2in13_V4"; web.save_cfg(cfg_)
+check("Rotate the screen" in web.status_page("x"), "...and the rotate button comes back with a screen")
+
+# the herd card
+import herd
+herd._peers.clear()
+cfg_ = web.load_cfg()
+if not cfg_.has_section("herd"): cfg_.add_section("herd")
+cfg_["herd"]["enabled"] = "yes"; web.save_cfg(cfg_)
+check("The herd" not in web.status_page("x"), "no herd card when this is the only Dockie")
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "b" * 16, "name": "Loft", "v": "1.7",
+                                     "rate": 1e6, "total": 1e11}).encode(), "192.168.1.51"))
+p_ = web.status_page("x")
+check("The herd - 2 Dockies" in p_ and "Loft" in p_ and 'href="http://192.168.1.51/"' in p_,
+      "another Dockie on the home network shows up, with a link to it")
+check("2.2MH/s" in p_ or "2.23MH/s" in p_, "the herd's speeds are added up")
+cfg_["herd"]["enabled"] = "no"; web.save_cfg(cfg_)
+check("The herd" not in web.status_page("x"), "turning the herd off hides it")
+cfg_["herd"]["enabled"] = "yes"; web.save_cfg(cfg_)
+check('name="herd"' in web.settings_page("x"), "settings has a switch for it")
+herd._peers.clear()
+
 p_ = web.status_page("x")
 check(p_.count("<polyline") == 2 and "24-hour average" in p_ and "<script" not in p_, "speed and temperature charts drawn (no scripts)")
 print(f"ALL {ok} WEB CHECKS PASSED")

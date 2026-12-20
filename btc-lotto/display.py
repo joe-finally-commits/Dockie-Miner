@@ -19,7 +19,7 @@ FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 
-CONF = "/etc/btc-lotto/btc-lotto.ini"
+CONF = os.environ.get("BTC_LOTTO_CONF", "/etc/btc-lotto/btc-lotto.ini")
 PIN_FILE = "/var/lib/btc-lotto-web/pin"
 try:
     VERSION = open(os.path.join(HERE, "VERSION")).read().strip()[:8]
@@ -188,7 +188,26 @@ def extra_screens(st, net, name="Dockie"):
         ("New bests", f"{st.get('bests_count', 0)}  (last {duration(time.time() - bw)} ago)" if bw else "none yet"),
         ("Time mining", duration(st.get("lifetime_uptime", 0))),
         ("Born", time.strftime("%d %b %Y", time.localtime(st["born"])) if st.get("born") else "-")], st))
+    h = read_herd()
+    if h.get("peers"):                      # only when there are other Dockies to show
+        t = h.get("totals", {})
+        rows = [(f"{p['name']}", human(p.get("rate", 0), "H/s")) for p in h["peers"][:4]]
+        out.append(table_screen("THE HERD", [("Me  " + name, human(st.get("hashrate", 0), "H/s"))] + rows
+                                + [("Together", f"{human(t.get('rate', 0), 'H/s')}  ({t.get('count', 1)})")], st))
     return out
+
+
+HERD_FILE = os.environ.get("BTC_LOTTO_HERD", "/var/lib/btc-lotto-web/herd.json")
+
+
+def read_herd():
+    """What the web program last heard from the other Dockies (it does the talking)."""
+    try:
+        with open(HERD_FILE) as f:
+            h = json.load(f)
+        return h if time.time() - h.get("when", 0) < 120 else {}
+    except Exception:
+        return {}
 
 
 def block_screen(tick, name="Dockie"):
@@ -248,9 +267,13 @@ def setup_screen(name):
 class Screen:
     def __init__(self, model, rotate):
         self.rotate = rotate
+        self.model = model
         self.epd = None
         self.last = None
         self.full_at = 0
+        if model == "none":                       # no screen fitted: the web page is the display
+            print("no screen set up - running web-only (change it on the settings page)", flush=True)
+            return
         try:
             mod = __import__("waveshare_epd." + model, fromlist=["EPD"])
             self.epd = mod.EPD()
@@ -268,7 +291,8 @@ class Screen:
             return                                  # nothing changed - leave the e-ink alone
         self.last = raw
         if not self.epd:
-            img.save("/tmp/btc-lotto-screen.png")
+            if self.model != "none":              # a screen was expected: leave a picture to look at
+                img.save("/tmp/btc-lotto-screen.png")
             return
         buf = self.epd.getbuffer(img)
         if full:
@@ -340,9 +364,24 @@ def main():
                 full = True
             conf_mt = mt
             c = read_config()
+            if c["model"] != scr.model:            # screen added, removed or changed: start it up
+                scr.off()
+                scr = Screen(c["model"], c["rotate"])
+                full = True
             scr.rotate = c["rotate"]
             next_peek = time.time() + 60 * (c["extra"] or 1)
             peek = []
+        if c["model"] == "none":                   # nothing to draw: wait for the settings to change
+            for _ in range(10):
+                if not running[0]:
+                    break
+                time.sleep(0.5)
+                try:
+                    if os.path.getmtime(CONF) != conf_mt:
+                        break
+                except OSError:
+                    pass
+            continue
         wait = REFRESH
         if not c["address"]:
             pic = setup_screen(c["name"])         # first run only
@@ -379,6 +418,8 @@ def main():
                     break
             except OSError:
                 pass
+    if c["model"] == "none":
+        return
     img, d = blank()
     top_bar(d, c["name"] + ">", {"connected": False})
     eyes.draw(d, "sleepy", 0, True, lambda size: font(size, True))

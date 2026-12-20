@@ -21,3 +21,7 @@ extra_screens = 15
 [paths]
 state_dir = /var/lib/btc-lotto
 stats_dir = /run/btc-lotto
+
+[herd]
+# let Dockies on this home network find each other and add up their speed
+enabled = yes

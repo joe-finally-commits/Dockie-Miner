@@ -19,6 +19,8 @@ finds a block, the reward (3.125 BTC + fees) goes to your address. The odds are 
   safe unpack, compile check, install, health check, automatic rollback. Can be switched off.
   It also *looks* (installs nothing) every 4 hours and when you open the web page, so the page can
   show "Update available" with an **Install now** button.
+* `herd.py` — finds other Dockies on the same home network (UDP broadcast on 54545, LAN only,
+  read-only "here I am"); the web page adds up their speed, totals and odds.
 * `install.sh` — installs it all as services that start at boot (safe to re-run).
 
 ## Install
@@ -32,3 +34,27 @@ checks on the settings page), `tests/test_flow.py` (page save -> miner restarts)
 
 Speed: pure Python, roughly 0.2–0.5 MH/s on a Pi Zero 2 W. That changes the odds by a factor
 or two against the ~1 ZH/s network, so the novelty stays the same.
+
+## More than one Dockie
+Set up a second Pi exactly the same way and give it the **same Bitcoin address**. They find each
+other on the home network within about 10 seconds and the status page grows a **The herd** card:
+combined speed, combined guesses, combined odds, and a row per Dockie you can click through to.
+Give each one a different name on its settings page. Switch it off with **Settings → More Dockies**.
+
+Solo mining doesn't pool work - each Dockie guesses on its own - so two Dockies simply means twice
+as many guesses a second, both paying into the same address.
+
+## No screen?
+Dockie runs perfectly well without the e-paper HAT - the web page becomes the display.
+
+* **New install:** the installer asks "Have you got the e-paper screen fitted?". Answer **n**.
+  It then skips SPI and the Waveshare driver, and prints the PIN at the end (write it down -
+  there's no screen to show it; it's also in `/var/lib/btc-lotto-web/pin`).
+  Unattended: `BTC_LOTTO_SCREEN=no sudo -E bash install.sh`.
+* **Already installed:** **Settings → Screen → "No screen - this web page only"**. Takes effect
+  within seconds, no reboot.
+* **Fitting a screen later:** pick the model on the same page; it starts drawing straight away.
+
+With no screen the screen program sits idle instead of restarting over and over, the rotate
+button disappears, and the status page's little screen picture is labelled as "what it would be
+showing". Updates still work: a switched-off screen service no longer counts as a failed update.

@@ -121,3 +121,20 @@ If the glass sits off-centre, open `btc-container/btc-container.scad`, change `w
 ## Honest odds
 Roughly a 1 in 10,000,000,000,000 chance per day of winning a block (3.125 BTC + fees, paid straight
 to your address by the solo pool). It's a lottery ticket that costs pennies, not an investment.
+
+## Adding another Dockie
+1. Flash a second Pi and run the same install (`sudo bash install.sh`).
+2. On its settings page, paste the **same Bitcoin address** and give it a different name
+   ("Loft", "Shed", ...).
+3. Within about 10 seconds, each one's status page shows **The herd**: every Dockie, their
+   combined speed and their combined odds. Click a name to open that one.
+
+They only talk on your home network, and only to say "here I am - this is my speed". One Dockie
+can never change another's settings. Turn it off under **Settings → More Dockies**.
+
+## Running without the screen
+Answer **n** to "Have you got the e-paper screen fitted?" during the install, or pick
+**Settings → Screen → "No screen - this web page only"** on a Dockie you already have.
+Everything else works the same; the web page is the display. Write the PIN down at the end of
+the install, because there's no screen to show it (`sudo cat /var/lib/btc-lotto-web/pin` if you
+lose it).

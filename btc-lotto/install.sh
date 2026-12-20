@@ -25,12 +25,24 @@ else
 fi
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true    # makes http://<name>.local work
 
-echo "==> Turning on SPI (the screen's connection)"
-raspi-config nonint do_spi 0 || true
+# a screen is optional: without one, Dockie runs on the web page alone
+SCREEN=yes
+if [ -f "$CONF" ] && grep -q '^ *model *= *none' "$CONF"; then SCREEN=no; fi
+if [ "${BTC_LOTTO_UNATTENDED:-}" != 1 ] && [ ! -f "$CONF" ]; then
+  read -rp "Have you got the e-paper screen fitted? [Y/n]: " A || true
+  case "${A:-y}" in [Nn]*) SCREEN=no ;; esac
+fi
+[ "${BTC_LOTTO_SCREEN:-}" = no ] && SCREEN=no
 
-echo "==> Getting the Waveshare screen driver"
 mkdir -p "$APP"
-if [ ! -d "$APP/waveshare_epd" ]; then
+if [ "$SCREEN" = yes ]; then
+  echo "==> Turning on SPI (the screen's connection)"
+  raspi-config nonint do_spi 0 || true
+  echo "==> Getting the Waveshare screen driver"
+else
+  echo "==> No screen: skipping the screen driver"
+fi
+if [ "$SCREEN" = yes ] && [ ! -d "$APP/waveshare_epd" ]; then
   T=$(mktemp -d)
   git clone -q --depth 1 --filter=blob:none --sparse https://github.com/waveshareteam/e-Paper "$T/ep"
   git -C "$T/ep" sparse-checkout set RaspberryPi_JetsonNano/python/lib/waveshare_epd
@@ -40,7 +52,7 @@ fi
 
 echo "==> Installing btc-lotto"
 install -m 755 "$HERE/miner.py" "$HERE/display.py" "$HERE/web.py" "$APP/"
-install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$APP/"
+install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$HERE/herd.py" "$APP/"
 install -m 755 "$HERE/updater.py" "$APP/"
 install -m 644 "$HERE/VERSION" "$APP/"
 id btclotto >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin btclotto
@@ -60,6 +72,7 @@ if [ ! -f "$CONF" ]; then
   NAME="$(echo "${NAME:-Dockie}" | tr -cd 'A-Za-z0-9 _-' | cut -c1-12)"
   sed -i "s|^name =.*|name = ${NAME:-Dockie}|" "$CONF"
 fi
+[ "$SCREEN" = no ] && sed -i "s|^model =.*|model = none|" "$CONF"
 grep -q '^stats_dir' "$CONF" || sed -i 's|^\[paths\]|[paths]\nstats_dir = /run/btc-lotto|' "$CONF"
 grep -q '^\[paths\]' "$CONF" || printf '\n[paths]\nstate_dir = /var/lib/btc-lotto\nstats_dir = /run/btc-lotto\n' >> "$CONF"
 chown btclotto:btclotto "$CONF"; chmod 644 "$CONF"
@@ -242,9 +255,15 @@ systemctl enable --now btc-lotto-update.timer btc-lotto-update.path btc-lotto-up
 systemctl restart btc-lotto-web btc-lotto-miner btc-lotto-display
 sleep 3
 echo
-echo "Done! In about a minute the screen shows the settings address and PIN:"
+if [ "$SCREEN" = yes ]; then
+  echo "Done! In about a minute the screen shows the settings address and PIN:"
+else
+  echo "Done! No screen, so open the page below. WRITE THE PIN DOWN - there's no screen to show it"
+  echo "(it's also kept in /var/lib/btc-lotto-web/pin):"
+fi
 echo "    http://$(hostname).local     (or http://$(hostname -I | awk '{print $1}'))"
 echo "    PIN: $(cat /var/lib/btc-lotto-web/pin 2>/dev/null || echo 'see the screen')"
 echo "Logs:  journalctl -u btc-lotto-miner -f     (Ctrl+C to stop)"
 echo "Everything starts by itself after a power cut or reboot - no need to log in again."
-echo "If the screen stays blank, run:  sudo reboot"
+[ "$SCREEN" = yes ] && echo "If the screen stays blank, run:  sudo reboot"
+exit 0

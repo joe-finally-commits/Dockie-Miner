@@ -25,7 +25,7 @@ FLAG = "/var/lib/btc-lotto-web/update-now"          # the web page's "Install no
 CHECK_FLAG = "/var/lib/btc-lotto-web/check-now"     # dropped when someone logs in: just look, don't install
 SERVICES = ["btc-lotto-miner", "btc-lotto-web", "btc-lotto-display"]
 MAX_DOWNLOAD = 20 * 1024 * 1024
-NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "updater.py", "VERSION"]
+NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "herd.py", "updater.py", "VERSION"]
 
 
 def log(msg):
@@ -117,17 +117,29 @@ def find_app(root):
     raise ValueError("download doesn't contain the miner files")
 
 
+def wanted_services():
+    """Only the services this Pi is meant to run - someone without a screen has the screen one
+    switched off, and a switched-off service must never look like a failed update."""
+    out = []
+    for s in SERVICES:
+        r = subprocess.run(["systemctl", "is-enabled", s], stdout=subprocess.PIPE, text=True)
+        if "disabled" not in (r.stdout or "") and "masked" not in (r.stdout or ""):
+            out.append(s)
+    return out or SERVICES[:1]
+
+
 def healthy(wait=120):
     end = time.time() + wait
+    need = wanted_services()
     while time.time() < end:
-        ok = all(subprocess.run(["systemctl", "is-active", "--quiet", s]).returncode == 0 for s in SERVICES)
+        ok = all(subprocess.run(["systemctl", "is-active", "--quiet", s]).returncode == 0 for s in need)
         if ok:
             try:
                 req = urllib.request.Request("http://localhost/", headers={"Host": "localhost"})
                 with urllib.request.urlopen(req, timeout=5) as r:
                     if r.status == 200:
                         time.sleep(20)           # still running 20 s later?
-                        if all(subprocess.run(["systemctl", "is-active", "--quiet", s]).returncode == 0 for s in SERVICES):
+                        if all(subprocess.run(["systemctl", "is-active", "--quiet", s]).returncode == 0 for s in need):
                             return True
             except Exception:
                 pass

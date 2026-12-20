@@ -85,4 +85,22 @@ sys.argv = ["updater.py", "--check"]; U.main(); sys.argv = ["updater.py"]
 st = json.load(open(U.STATUS))
 assert calls and "check_error" in st and st["latest_version"] == "9.9"
 print("  ok - '--check' only notes the newest version (installs nothing), and copes with no internet")
+# someone with no screen has the screen service switched off: that must not look like a failure
+enabled = {s_: "enabled" for s_ in U.SERVICES}
+def fake_systemctl(cmd, **kw):
+    if cmd[0] == "bash":
+        return fake_run(cmd, **kw)
+    if cmd[:2] == ["systemctl", "is-enabled"]:
+        return subprocess.CompletedProcess(cmd, 0, stdout=enabled[cmd[2]] + "\n")
+    if cmd[:3] == ["systemctl", "is-active", "--quiet"]:
+        return subprocess.CompletedProcess(cmd, 0 if enabled[cmd[3]] == "enabled" else 1)
+    return subprocess.CompletedProcess(cmd, 0)
+U.subprocess.run = fake_systemctl
+enabled["btc-lotto-display"] = "disabled"
+check_need = U.wanted_services()
+assert "btc-lotto-display" not in check_need and "btc-lotto-miner" in check_need, check_need
+assert U.healthy(wait=1) is True, "a switched-off screen service must not fail the health check"
+print("  ok - with no screen, the switched-off screen service doesn't roll an update back")
+U.subprocess.run = fake_run
+
 print("UPDATER TESTS PASSED")

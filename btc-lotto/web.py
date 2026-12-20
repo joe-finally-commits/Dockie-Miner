@@ -14,6 +14,7 @@ import configparser, hashlib, hmac, html, http.server, ipaddress, json, os, re, 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from moods import MOOD_WORDS, duration, human as short, long_duration, mood, odds, saying, wins, words  # noqa: E402
 from eyes import svg_eyes  # noqa: E402
+import herd  # noqa: E402
 from urllib.parse import parse_qs
 
 CONF = os.environ.get("BTC_LOTTO_CONF", "/etc/btc-lotto/btc-lotto.ini")
@@ -29,7 +30,8 @@ NAME_RE = re.compile(r"^[A-Za-z0-9 _-]{1,12}$")
 WORKER_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
 EXTRAS = {"off": "Never - home screen only", "5": "Every 5 minutes", "15": "Every 15 minutes",
           "30": "Every 30 minutes", "60": "Every hour"}
-MODELS = {"epd2in13_V4": "Waveshare 2.13\" V4 (current)", "epd2in13_V3": "Waveshare 2.13\" V3 (older)"}
+MODELS = {"epd2in13_V4": "Waveshare 2.13\" V4 (current)", "epd2in13_V3": "Waveshare 2.13\" V3 (older)",
+          "none": "No screen - this web page only"}
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 
 sessions = {}            # sha256(token) -> {"exp": t, "csrf": str, "keep": bool}
@@ -256,6 +258,7 @@ def validate(form):
         e.append("Pick how often the extra screens show.")
     out["extra"] = x
     out["auto_update"] = "yes" if f.get("auto_update") == "yes" else "no"
+    out["herd"] = "yes" if f.get("herd") == "yes" else "no"
     np = f.get("new_pin", "")
     if np and not (np.isdigit() and 6 <= len(np) <= 8):
         e.append("New PIN must be 6-8 digits.")
@@ -298,6 +301,11 @@ border-top:1.5px solid #191919;padding-top:4px;white-space:nowrap;overflow:hidde
 .upd .uh{display:flex;align-items:center;gap:8px}.pill{background:var(--accent);color:var(--accent-ink);font:800 11px system-ui,sans-serif;
 letter-spacing:.06em;border-radius:999px;padding:3px 8px}
 .upd.busy{border-color:var(--warn)}.upd.bad{border-color:var(--bad)}
+table.herd{width:100%;border-collapse:collapse;font-size:15px}
+table.herd th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:0 0 4px}
+table.herd td{padding:7px 0;border-top:1px solid var(--line)}
+table.herd td+td,table.herd th+th{text-align:right}
+table.herd tr.me td{font-weight:700}
 .charts{display:grid;gap:16px}@media(min-width:560px){.charts{grid-template-columns:1fr 1fr}}
 .chart .ch{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--muted)}
 .chart .ch b{color:var(--ink);font-size:17px}
@@ -396,6 +404,11 @@ except OSError:
 UPDATE_STATUS = os.environ.get("BTC_LOTTO_UPDATE_STATUS", "/var/lib/btc-lotto-update/status.json")
 
 
+def herd_on(c=None):
+    c = load_cfg() if c is None else c
+    return c.get("herd", "enabled", fallback="yes").strip().lower() in ("yes", "true", "1", "on")
+
+
 def read_update():
     try:
         with open(UPDATE_STATUS) as f:
@@ -433,8 +446,11 @@ def update_state(u=None):
         return "failed", u
     if latest and latest != VERSION:
         return "available", u
-    if os.path.exists(os.path.join(WEB_DIR, "check-now")):
-        return "checking", u
+    try:                                         # asked for a look less than 2 minutes ago
+        if now - os.path.getmtime(os.path.join(WEB_DIR, "check-now")) < 120:
+            return "checking", u
+    except OSError:
+        pass
     if u.get("installed_at") and now - u["installed_at"] < 86400 and u.get("version") == VERSION:
         return "updated", u
     return ("current", u) if latest else ("unknown", u)
@@ -463,6 +479,9 @@ def update_banner(csrf, name, auto):
         return (f'<div class="upd new"><div class="uh"><span class="pill">NEW</span><b>Update available: v{v}</b></div>'
                 f'<p>{msg + ". " if msg else ""}{when} You&#39;re on v{html.escape(VERSION)}.</p>'
                 f'{install_button(csrf, "Install now")}</div>')
+    if state == "checking":
+        return (f'<div class="upd busy"><b>Looking for updates...</b><p>{n} is asking GitHub if there is a newer version. '
+                f'This page will show the answer in a few seconds.</p></div>')
     if state == "updated":
         return (f'<div class="ok">Updated to v{html.escape(VERSION)} '
                 f'{"today" if time.localtime(u["installed_at"]).tm_yday == time.localtime().tm_yday else "yesterday"}.</div>')
@@ -567,7 +586,8 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 <div class="small">total <b>{words(st.get("lifetime_hashes", 0), True)}</b></div>
 <div class="say">{html.escape(saying(st, tick // 6))}</div></div></div>
 <div class="row2"><span>{html.escape(bottom)}</span><span>{html.escape(pool)}  v{html.escape(VERSION)}</span></div></div>
-<p class="status"><span class="dot {dot}"></span>{html.escape(state)} · <span class="muted">{html.escape(MOOD_WORDS[md])}</span></p>"""
+<p class="status"><span class="dot {dot}"></span>{html.escape(state)} · <span class="muted">{html.escape(MOOD_WORDS[md])}</span>
+{'<br><span class="muted">No screen fitted - this is what it would be showing.</span>' if c.get("display", "model", fallback="") == "none" else ""}</p>"""
 
     # ---- stats ----
     hist = st.get("history") or []
@@ -587,6 +607,30 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
                         f'{f"<small>{html.escape(s_)}</small>" if s_ else ""}</div>' for k, v, s_ in tiles)
     charts = (chart([(h[0], h[1]) for h in hist], lambda v: short(v, "H/s"), "Speed", "hover a point for the time", floor=0)
               + chart([(h[0], h[2]) for h in hist], lambda v: f"{v:.0f} °C", "Temperature", "eases off if it gets too warm", floor=30, ceil=80))
+
+    # ---- the herd: other Dockies on this home network ----
+    hp = herd.peers() if herd_on(c) else []
+    if hp:
+        ht = herd.totals(st)
+        rows = "".join(
+            f'<tr><td>{"💤 " if p["asleep"] else ""}<a href="http://{html.escape(p["ip"])}/">{html.escape(p["name"])}</a></td>'
+            f'<td>{html.escape(short(p["rate"], "H/s") if not p["asleep"] else "asleep")}</td>'
+            f'<td>{html.escape(words(p["total"], True))}</td><td>v{html.escape(p["v"])}</td></tr>' for p in hp)
+        ho = odds(dict(st, hashrate=ht["rate"]))
+        herd_html = f"""<div class="card"><h2>The herd - {ht["count"]} Dockies</h2>
+<div class="tiles" style="margin-bottom:12px">
+<div class="tile"><span>Together</span><b>{html.escape(short(ht["rate"], "H/s"))}</b><small>{html.escape(words(ht["rate"]))} guesses a second</small></div>
+<div class="tile"><span>Guesses between them</span><b>{html.escape(words(ht["total"]))}</b><small>since they were first switched on</small></div>
+<div class="tile"><span>Chance together</span><b>{html.escape("1 in " + words(1 / ho[0]) if ho else "-")}</b><small>of a win today</small></div></div>
+<table class="herd"><tr><th>Dockie</th><th>Speed</th><th>Guesses</th><th></th></tr>
+<tr class="me"><td>{n} (this one)</td><td>{html.escape(short(st.get("hashrate", 0), "H/s"))}</td>
+<td>{html.escape(words(st.get("lifetime_hashes", 0), True))}</td><td>v{html.escape(VERSION)}</td></tr>
+{rows}</table>
+<p class="hint">Found by themselves on your home network. Click a name to open that one's page.
+Each Dockie guesses on its own, so two of them means twice as many guesses - and they all pay into
+the same Bitcoin address.</p></div>"""
+    else:
+        herd_html = ""
 
     o = odds(st)
     nd = st.get("network_difficulty") or 0
@@ -619,20 +663,25 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
                ("Born", time.strftime("%d %b %Y", time.localtime(born)) if born else "-")]
     machine_html = "".join(f"<dt>{k}</dt><dd>{html.escape(v)}</dd>" for k, v in machine)
 
+    headless = c.get("display", "model", fallback="epd2in13_V4") == "none"
+    screen_card = "" if headless else f"""<div class="card"><h2>Screen</h2>
+<form method="post" action="/rotate"><input type="hidden" name="csrf" value="{csrf}">
+<p class="muted" style="margin:0">Picture upside down in the case? Flip it.</p>
+<button class="alt">&#8634; Rotate the screen 180&deg;</button></form></div>"""
     auto = c.get("update", "auto", fallback="yes").strip().lower() in ("yes", "true", "1", "on")
     ask_for_update_check()
     body = f"""{top(name, "status")}{update_banner(csrf, name, auto)}{msgs}{win}{eink}
 <h2 class="sec">Stats</h2><div class="tiles">{done_html}</div>
 <div class="card"><h2>Last 24 hours</h2><div class="charts">{charts}</div></div>
+{herd_html}
 {odds_html}{closest}{payout}
 <div class="card"><h2>Machine</h2><dl class="kv">{machine_html}</dl>
 <p class="hint">"Practice guesses" are easier guesses sent to the pool to prove {n} is really working. They don't win anything.</p></div>
-<div class="card"><h2>Screen</h2><form method="post" action="/rotate"><input type="hidden" name="csrf" value="{csrf}">
-<p class="muted" style="margin:0">Picture upside down in the case? Flip it.</p>
-<button class="alt">⟲ Rotate the screen 180°</button></form></div>
+{screen_card}
 <p class="muted" style="text-align:center">This page updates itself every 15 seconds.</p>
 {footer(csrf)}"""
-    return page(f"{name} - status", body, refresh=15)
+    # while an update check or install is running, refresh sooner so the answer shows up quickly
+    return page(f"{name} - status", body, refresh=5 if update_state()[0] in ("checking", "installing") else 15)
 
 
 def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checking=False):
@@ -645,7 +694,8 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
         "pool2": pools[1] if len(pools) > 1 else "", "worker": m.get("worker", "lotto"), "threads": m.get("threads", "4"),
         "temp_limit": m.get("temp_limit", "75"), "model": dsp.get("model", "epd2in13_V4"),
         "rotate": dsp.get("rotate", "no"), "extra": dsp.get("extra_screens", "15"),
-        "auto_update": c.get("update", "auto", fallback="yes")}
+        "auto_update": c.get("update", "auto", fallback="yes"),
+        "herd": c.get("herd", "enabled", fallback="yes")}
     e = lambda k: html.escape(str(v.get(k, "")), quote=True)
     sel = lambda opts, cur: "".join(f'<option value="{html.escape(k)}"{" selected" if k == cur else ""}>{html.escape(t)}</option>'
                                     for k, t in opts.items())
@@ -684,6 +734,12 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
 <label for="pool2">Backup pool (optional)</label><input id="pool2" name="pool2" value="{e('pool2')}" maxlength="120" autocapitalize="off" spellcheck="false">
 <label for="worker">Worker name</label><input id="worker" name="worker" value="{e('worker')}" maxlength="20" autocapitalize="off">
 <p class="hint">Changing anything in this card restarts the miner (takes a few seconds).</p></details></div>
+
+<div class="card"><h2>More Dockies</h2>
+<label class="check"><input type="checkbox" name="herd" value="yes"{" checked" if v.get("herd", "yes") == "yes" else ""}>Let my Dockies find each other</label>
+<p class="hint">Dockies on this home network say hello to each other every few seconds, and this page
+adds up their speed. Nothing leaves your home network, and one Dockie can't change another.
+To add one: set up another Pi the same way and give it the same Bitcoin address.</p></div>
 
 <div class="card"><h2>Updates</h2>
 <label class="check"><input type="checkbox" name="auto_update" value="yes"{" checked" if v.get("auto_update", "yes") == "yes" else ""}>Install updates automatically (overnight)</label>
@@ -850,6 +906,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not c.has_section("update"):
                 c.add_section("update")
             c["update"]["auto"] = clean["auto_update"]
+            if not c.has_section("herd"):
+                c.add_section("herd")
+            c["herd"]["enabled"] = clean["herd"]
             save_cfg(c)
             if clean["new_pin"]:
                 set_pin(clean["new_pin"])
@@ -877,6 +936,10 @@ class Server(http.server.ThreadingHTTPServer):
 def main():
     get_pin()
     load_sessions()
+    if herd_on():                    # say hello to the other Dockies on this home network
+        herd.start(lambda: read_stats(load_cfg()) or {},
+                   lambda: load_cfg().get("display", "name", fallback="Dockie"),
+                   WEB_DIR, VERSION, os.path.join(WEB_DIR, "herd.json"))
     try:
         srv = Server(("::", PORT), Handler)
     except OSError:
