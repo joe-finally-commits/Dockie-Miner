@@ -12,7 +12,7 @@
   * "--check" only looks: it notes the newest version so the web page can say "update available".
 Run by hand:  sudo python3 /opt/btc-lotto/updater.py --now
 """
-import configparser, fcntl, io, json, os, py_compile, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request
+import configparser, fcntl, io, stat, json, os, py_compile, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request
 
 REPO = "joe-finally-commits/dockie-miner"
 BRANCH = "main"
@@ -135,6 +135,21 @@ def healthy(wait=120):
     return False
 
 
+def only_files(dirpath, names):
+    """For the backup copy: skip pipes and sockets (the screen driver leaves a pipe in the program
+    folder while it runs) - only real files, folders and links are worth keeping."""
+    skip = []
+    for n in names:
+        try:
+            m = os.lstat(os.path.join(dirpath, n)).st_mode
+        except OSError:
+            skip.append(n)
+            continue
+        if not (stat.S_ISREG(m) or stat.S_ISDIR(m) or stat.S_ISLNK(m)):
+            skip.append(n)
+    return skip
+
+
 def auto_enabled():
     c = configparser.ConfigParser()
     c.read(CONF)
@@ -189,7 +204,7 @@ def main():
         # keep the current version so it can be put back
         if os.path.isdir(APP):
             shutil.rmtree(PREV, ignore_errors=True)
-            shutil.copytree(APP, PREV, symlinks=True)
+            shutil.copytree(APP, PREV, symlinks=True, ignore=only_files)
         r = subprocess.run(["bash", os.path.join(src, "install.sh")], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800,
                            env=dict(os.environ, BTC_LOTTO_UNATTENDED="1"))
@@ -211,7 +226,7 @@ def main():
                 if os.path.isfile(s):
                     shutil.copy2(s, os.path.join(APP, name))
             subprocess.run(["systemctl", "restart"] + SERVICES)
-        st.update(bad=sha, result=f"Update {sha[:7]} didn't work, so the previous version was kept.")
+        st.update(bad=sha, result=f"Update {sha[:7]} didn't work, so the previous version was kept. ({str(e)[:160]})")
     finally:
         shutil.rmtree(work, ignore_errors=True)
         save_status(st)

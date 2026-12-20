@@ -17,6 +17,7 @@ U.STATUS, U.FLAG, U.CONF = os.path.join(U.STATE_DIR, "status.json"), os.path.joi
 U.CHECK_FLAG = os.path.join(d, "check-flag")
 os.makedirs(U.APP)
 for n in U.NEEDED: open(os.path.join(U.APP, n), "w").write("# old\n")
+os.mkfifo(os.path.join(U.APP, ".lgd-nfy0"))       # the screen driver leaves a pipe like this on a real Pi
 
 # unsafe archives are refused
 for bad in [tgz({"../evil.py": b"x"}), tgz({"/etc/evil": b"x"})]:
