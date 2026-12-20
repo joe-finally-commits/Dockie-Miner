@@ -252,7 +252,24 @@ border-bottom:1.5px solid #191919;padding-bottom:4px}
 .eink .face{flex:none;width:clamp(110px,32vw,150px)}.eink .face svg{display:block;width:100%;height:auto;fill:#191919;color:#191919}.eink .face .w{fill:var(--eink)}
 .eink .rate{font-weight:800;font-size:clamp(22px,6vw,30px);line-height:1.1}
 .eink .small{font-size:13px}
-.eink .say{font-weight:700;font-size:15px;border-top:1.5px solid #191919;padding-top:6px}
+.eink .say{font-weight:700;font-style:italic;font-size:14px;margin-top:8px;line-height:1.25}
+.eink .right{min-width:0}.eink .mid{align-items:flex-start}
+.eink .row2{display:flex;justify-content:space-between;gap:8px;font:11px ui-monospace,Menlo,Consolas,monospace;
+border-top:1.5px solid #191919;padding-top:4px;white-space:nowrap;overflow:hidden}
+.upd{border-radius:14px;padding:14px 16px;margin:0 0 14px;border:2px solid var(--accent);background:var(--card)}
+.upd p{margin:6px 0 0;font-size:14px;color:var(--muted)}.upd button{margin-top:12px}
+.upd .uh{display:flex;align-items:center;gap:8px}.pill{background:var(--accent);color:var(--accent-ink);font:800 11px system-ui,sans-serif;
+letter-spacing:.06em;border-radius:999px;padding:3px 8px}
+.upd.busy{border-color:var(--warn)}.upd.bad{border-color:var(--bad)}
+.charts{display:grid;gap:16px}@media(min-width:560px){.charts{grid-template-columns:1fr 1fr}}
+.chart .ch{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--muted)}
+.chart .ch b{color:var(--ink);font-size:17px}
+.chart svg{display:block;width:100%;height:auto;margin-top:6px;overflow:visible}
+.chart .ln{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.chart .area{fill:var(--accent);opacity:.12}.chart .base{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.chart .end{fill:var(--accent);stroke:var(--card);stroke-width:2;vector-effect:non-scaling-stroke}
+.chart .hit{fill:transparent}.chart .hit:hover{fill:var(--accent);opacity:.35}
+.chart .ax{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .dot.good{background:var(--good)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
 .status{margin:12px 2px 0;font-weight:600}
@@ -260,11 +277,6 @@ border-bottom:1.5px solid #191919;padding-bottom:4px}
 .tile small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 2px 8px}
 .unit{font-size:14px;font-weight:600}
-.flip{display:grid}.flip>.rate{grid-area:1/1}
-.fa{animation:fa 10s infinite}.fb{animation:fb 10s infinite}
-@keyframes fa{0%,45%{opacity:1}50%,95%{opacity:0}100%{opacity:1}}
-@keyframes fb{0%,45%{opacity:0}50%,95%{opacity:1}100%{opacity:0}}
-@media(prefers-reduced-motion:reduce){.fa,.fb{animation:none}.fb{opacity:0}}
 .win{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
 .win .tick{flex:none;width:56px;height:56px;border:3px solid var(--muted);border-radius:10px;display:flex;align-items:center;
 justify-content:center;font-size:40px;line-height:1;color:var(--muted)}
@@ -272,7 +284,7 @@ justify-content:center;font-size:40px;line-height:1;color:var(--muted)}
 .win p{margin:6px 0 0;font-size:14px;color:var(--muted)}
 .win.yes{background:#1f7a33;border-color:#1f7a33;color:#fff}.win.yes .tick{background:#fff;color:#1f7a33;border-color:#fff}
 .win.yes .wq,.win.yes p{color:#e6f6e9}.win.yes a{color:#fff;font-weight:700}
-@media(min-width:520px){.tiles{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:600px){.tiles{grid-template-columns:repeat(4,1fr)}}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .tile span{display:block;color:var(--muted);font-size:13px}.tile b{font-size:20px;display:block;overflow-wrap:anywhere}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px}.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:600}
@@ -345,18 +357,124 @@ except OSError:
 UPDATE_STATUS = os.environ.get("BTC_LOTTO_UPDATE_STATUS", "/var/lib/btc-lotto-update/status.json")
 
 
-def update_status():
+def read_update():
     try:
         with open(UPDATE_STATUS) as f:
-            u = json.load(f)
+            return json.load(f)
     except Exception:
-        return (f'<dl class="kv" style="margin-top:12px"><dt>Version</dt><dd>v{html.escape(VERSION)}</dd></dl>'
-                '<p class="hint">No update check yet. The first one happens about 15 minutes after the Pi starts.</p>')
+        return {}
+
+
+def ask_for_update_check(force=False):
+    """Ask the updater to look at GitHub now (it installs nothing). On login, and when the page is
+    opened and the last look is over 30 minutes old. The updater itself never looks more than
+    once every 2 minutes this way."""
+    u = read_update()
+    if not force and time.time() - u.get("checked", 0) < 1800:
+        return
+    try:
+        os.makedirs(WEB_DIR, exist_ok=True)
+        with open(os.path.join(WEB_DIR, "check-now"), "w") as fh:
+            fh.write(str(int(time.time())))
+    except OSError:
+        pass
+
+
+def update_state(u=None):
+    """What to tell the user about updates: one of
+    installing / failed / available / checking / updated / current / unknown."""
+    u = read_update() if u is None else u
+    now = time.time()
+    latest = u.get("latest_version")
+    if str(u.get("result", "")).startswith("Installing") and now - u.get("checked", 0) < 1800:
+        return "installing", u
+    if os.path.exists(os.path.join(WEB_DIR, "update-now")):
+        return "installing", u
+    if u.get("bad") and u.get("bad") == u.get("latest") and latest != VERSION:
+        return "failed", u
+    if latest and latest != VERSION:
+        return "available", u
+    if os.path.exists(os.path.join(WEB_DIR, "check-now")):
+        return "checking", u
+    if u.get("installed_at") and now - u["installed_at"] < 86400 and u.get("version") == VERSION:
+        return "updated", u
+    return ("current", u) if latest else ("unknown", u)
+
+
+def install_button(csrf, label, cls=""):
+    return (f'<form method="post" action="/update"><input type="hidden" name="csrf" value="{csrf}">'
+            f'<input type="hidden" name="back" value="status"><button class="{cls}">{label}</button></form>')
+
+
+def update_banner(csrf, name, auto):
+    state, u = update_state()
+    n = html.escape(name)
+    v = html.escape(str(u.get("latest_version", "")))
+    msg = str(u.get("latest_msg", ""))
+    msg = html.escape((msg.split(": ", 1)[1] if ": " in msg else msg)[:140])
+    msg = msg[:1].upper() + msg[1:]
+    if state == "installing":
+        return (f'<div class="upd busy"><b>Updating {n}...</b><p>The new version is going on now. '
+                f'{n} may go quiet for a minute while it restarts. This page will catch up by itself.</p></div>')
+    if state == "failed":
+        return (f'<div class="upd bad"><b>Update v{v} didn&#39;t work</b><p>{n} put the old version back and is still mining. '
+                f'You can try once more.</p>{install_button(csrf, "Try again", "alt")}</div>')
+    if state == "available":
+        when = "It will install itself tonight (around 3:20am)." if auto else "Automatic updates are off, so it waits for you."
+        return (f'<div class="upd new"><div class="uh"><span class="pill">NEW</span><b>Update available: v{v}</b></div>'
+                f'<p>{msg + ". " if msg else ""}{when} You&#39;re on v{html.escape(VERSION)}.</p>'
+                f'{install_button(csrf, "Install now")}</div>')
+    if state == "updated":
+        return (f'<div class="ok">Updated to v{html.escape(VERSION)} '
+                f'{"today" if time.localtime(u["installed_at"]).tm_yday == time.localtime().tm_yday else "yesterday"}.</div>')
+    return ""
+
+
+def update_status(csrf=""):
+    state, u = update_state()
     when = lambda t: time.strftime("%d %b %H:%M", time.localtime(t)) if t else "-"
-    return (f'<dl class="kv" style="margin-top:12px"><dt>Version</dt><dd>v{html.escape(VERSION)}</dd>'
+    words_ = {"installing": "Installing now...", "failed": f"v{u.get('latest_version', '?')} failed, old version kept",
+              "available": f"v{u.get('latest_version', '?')} is available", "checking": "Looking now...",
+              "updated": "Up to date", "current": "Up to date", "unknown": "Not checked yet"}[state]
+    rows = (f'<dl class="kv" style="margin-top:12px"><dt>This version</dt><dd>v{html.escape(VERSION)}</dd>'
+            f'<dt>Newest version</dt><dd>{html.escape(words_)}</dd>'
             f'<dt>Last updated</dt><dd>{html.escape(when(u.get("installed_at")))}</dd>'
-            f'<dt>Last checked</dt><dd>{html.escape(when(u.get("checked")))}</dd></dl>'
-            f'<p class="hint">{html.escape(str(u.get("result", ""))[:200])}</p>')
+            f'<dt>Last checked</dt><dd>{html.escape(when(u.get("checked")))}</dd></dl>')
+    note = u.get("check_error") or u.get("result") or ("The first check happens a few minutes after the Pi starts." if state == "unknown" else "")
+    return rows + (f'<p class="hint">{html.escape(str(note)[:200])}</p>' if note else "")
+
+
+def chart(points, fmt, label, unit_note, floor=None, ceil=None):
+    """A small 24-hour line chart as inline SVG (no scripts). points: [(time, value)]."""
+    pts = [(t, v) for t, v in points if v is not None]
+    if len(pts) < 2:
+        return (f'<div class="chart"><div class="ch"><span>{label}</span></div>'
+                f'<p class="muted" style="margin:6px 0 0">The chart fills in over the next few hours.</p></div>')
+    W_, H_, pad = 300, 96, 4
+    now = time.time()
+    t0 = now - 86400
+    vals = [v for _, v in pts]
+    lo, hi = min(vals), max(vals)
+    if floor is not None:
+        lo = min(lo, floor)                    # a fixed floor keeps small wobbles looking small
+    if ceil is not None:
+        hi = max(hi, ceil)
+    if hi - lo < max(abs(hi) * 0.1, 1e-9):
+        lo, hi = lo - max(abs(lo) * 0.1, 1), hi + max(abs(hi) * 0.1, 1)
+    X = lambda t: round(pad + (W_ - 2 * pad) * max(0.0, (t - t0) / 86400), 1)
+    Y = lambda v: round(H_ - pad - (H_ - 2 * pad) * (v - lo) / (hi - lo), 1)
+    line = " ".join(f"{X(t)},{Y(v)}" for t, v in pts)
+    area = f"{X(pts[0][0])},{H_} {line} {X(pts[-1][0])},{H_}"
+    dots = "".join(f'<circle cx="{X(t)}" cy="{Y(v)}" r="6" class="hit"><title>'
+                   f'{time.strftime("%H:%M", time.localtime(t))}: {html.escape(fmt(v))}</title></circle>' for t, v in pts)
+    lt, lv = pts[-1]
+    return (f'<div class="chart"><div class="ch"><span>{label}</span><b>{html.escape(fmt(lv))}</b></div>'
+            f'<svg viewBox="0 0 {W_} {H_}" role="img" aria-label="{label}, last 24 hours, '
+            f'from {html.escape(fmt(min(vals)))} to {html.escape(fmt(max(vals)))}">'
+            f'<line x1="0" y1="{H_ - 0.5}" x2="{W_}" y2="{H_ - 0.5}" class="base"/>'
+            f'<polygon points="{area}" class="area"/><polyline points="{line}" class="ln"/>'
+            f'<circle cx="{X(lt)}" cy="{Y(lv)}" r="4" class="end"/>{dots}</svg>'
+            f'<div class="ax"><span>24 h ago</span><span>{unit_note}</span><span>now</span></div></div>')
 
 
 def status_page(csrf, rotated=False):
@@ -394,25 +512,39 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 <div class="wq">Found a Bitcoin block?</div><div class="wa">Not yet</div>
 <p>{n} checks every guess. If one ever wins, this box turns green and says YES.</p></div></div>"""
 
-    eink = f"""<div class="eink"><div class="row1"><span>{n}&gt;{f" · day {age}" if age else ""}</span><span>{"●" if st.get("connected") else "○"} {time.strftime("%H:%M")}</span></div>
+    pool = (st.get("pool") or "no pool").split(":")[0].replace("solo.", "")[:16]
+    bottom = (f"UP {duration(st.get('uptime', 0))}" + (f"  {temp:.0f}°C" if temp else "")
+              + f"  {st.get('active_threads', 0)}/{st.get('threads', 0)} cores")
+    eink = f"""<div class="eink"><div class="row1"><span>{n}&gt;{f"  day {age}" if age else ""}</span><span>{"●" if st.get("connected") else "○"} {time.strftime("%H:%M")}</span></div>
 <div class="mid"><div class="face">{svg_eyes(md, (0, 0, -1, 0, 0, 1)[tick % 6])}</div>
-<div><div class="flip"><div class="rate fa">{short(st.get("hashrate", 0), "H/s")}<span class="unit"> hash rate</span></div>
-<div class="rate fb">{words(st.get("hashrate", 0))}<span class="unit"> guesses/sec</span></div></div>
-<div class="small"><b>{words(st.get("lifetime_hashes", 0))}</b> guesses in total</div></div></div>
-<div class="say">{html.escape(saying(st, tick // 6))}</div></div>
+<div class="right"><div class="rate">{short(st.get("hashrate", 0), "H/s")}</div>
+<div class="small">{words(st.get("hashrate", 0), True)} guesses/sec</div>
+<div class="small">total <b>{words(st.get("lifetime_hashes", 0), True)}</b></div>
+<div class="say">{html.escape(saying(st, tick // 6))}</div></div></div>
+<div class="row2"><span>{html.escape(bottom)}</span><span>{html.escape(pool)}  v{html.escape(VERSION)}</span></div></div>
 <p class="status"><span class="dot {dot}"></span>{html.escape(state)} · <span class="muted">{html.escape(MOOD_WORDS[md])}</span></p>"""
 
-    # ---- how much Dockie has done (plain English) ----
-    done = [("Guesses made", words(st.get("lifetime_hashes", 0)), "every guess is one lottery ticket"),
-            ("Guessing speed", words(st.get("hashrate", 0)) + " a second", f"using {st.get('active_threads', 0)} of {st.get('threads', 0)} cores"),
-            ("Time spent mining", long_duration(st.get("lifetime_uptime", 0)), f"{age} day{'s' if age != 1 else ''} old" if age else ""),
-            ("Running since restart", long_duration(st.get("uptime", 0)) if st.get("time") else "-", "")]
+    # ---- stats ----
+    hist = st.get("history") or []
+    rates = [h[1] for h in hist if h[1]]
+    avg = sum(rates) / len(rates) if rates else None
+    shares = int(st.get("lifetime_shares", 0) or 0)
+    best = st.get("best_difficulty") or 0
+    tiles = [("Speed now", short(st.get("hashrate", 0), "H/s"), f"{words(st.get('hashrate', 0))} guesses a second"),
+             ("24-hour average", short(avg, "H/s") if avg else "-", "steady is good" if avg else "fills in over the day"),
+             ("Guesses made", words(st.get("lifetime_hashes", 0)), "every guess is a lottery ticket"),
+             ("Closest guess", words(best) if best else "-", f"beaten {st.get('bests_count', 0)} times"),
+             ("Practice guesses", f"{shares:,}", "accepted by the pool"),
+             ("Time mining", long_duration(st.get("lifetime_uptime", 0)), f"{age} day{'s' if age != 1 else ''} old" if age else ""),
+             ("Temperature", f"{temp:.0f} °C" if temp else "-", "easing off to cool down" if temp and st.get("active_threads", 0) < st.get("threads", 0) else "fine" if temp else ""),
+             ("Since restart", long_duration(st.get("uptime", 0)) if st.get("time") else "-", f"using {st.get('active_threads', 0)} of {st.get('threads', 0)} cores")]
     done_html = "".join(f'<div class="tile"><span>{k}</span><b>{html.escape(v)}</b>'
-                        f'{f"<small>{html.escape(s)}</small>" if s else ""}</div>' for k, v, s in done)
+                        f'{f"<small>{html.escape(s_)}</small>" if s_ else ""}</div>' for k, v, s_ in tiles)
+    charts = (chart([(h[0], h[1]) for h in hist], lambda v: short(v, "H/s"), "Speed", "hover a point for the time", floor=0)
+              + chart([(h[0], h[2]) for h in hist], lambda v: f"{v:.0f} °C", "Temperature", "eases off if it gets too warm", floor=30, ceil=80))
 
     o = odds(st)
     nd = st.get("network_difficulty") or 0
-    best = st.get("best_difficulty") or 0
     if o:
         per_day, secs = o
         odds_html = f"""<div class="card"><h2>The odds</h2>
@@ -437,15 +569,16 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 <p class="hint"><a href="https://mempool.space/address/{a}" rel="noreferrer" target="_blank">Check this address on mempool.space</a>
 - the real balance, straight from the Bitcoin network.</p></div>"""
 
-    shares = int(st.get("lifetime_shares", 0) or 0)
-    machine = [("Temperature", f"{temp:.0f} °C" + (" (easing off)" if temp and st.get("active_threads", 0) < st.get("threads", 0) else "") if temp else "-"),
-               ("Pool", (st.get("pool") or "-").split(":")[0]),
-               ("Practice guesses sent to the pool", f"{shares:,}" + (f" ({st['lifetime_rejected']} refused)" if st.get("lifetime_rejected") else "")),
+    machine = [("Pool", (st.get("pool") or "-").split(":")[0]),
+               ("Practice guesses refused", f"{int(st.get('lifetime_rejected') or 0):,}"),
                ("Born", time.strftime("%d %b %Y", time.localtime(born)) if born else "-")]
     machine_html = "".join(f"<dt>{k}</dt><dd>{html.escape(v)}</dd>" for k, v in machine)
 
-    body = f"""{top(name, "status")}{msgs}{win}{eink}
-<h2 class="sec">What {n} has done</h2><div class="tiles">{done_html}</div>
+    auto = c.get("update", "auto", fallback="yes").strip().lower() in ("yes", "true", "1", "on")
+    ask_for_update_check()
+    body = f"""{top(name, "status")}{update_banner(csrf, name, auto)}{msgs}{win}{eink}
+<h2 class="sec">Stats</h2><div class="tiles">{done_html}</div>
+<div class="card"><h2>Last 24 hours</h2><div class="charts">{charts}</div></div>
 {odds_html}{closest}{payout}
 <div class="card"><h2>Machine</h2><dl class="kv">{machine_html}</dl>
 <p class="hint">"Practice guesses" are easier guesses sent to the pool to prove {n} is really working. They don't win anything.</p></div>
@@ -459,6 +592,7 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 
 def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checking=False):
     c = load_cfg()
+    ustate, uinfo = update_state()
     m, dsp = c["miner"], c["display"]
     pools = [p.strip() for p in m.get("pools", "public-pool.io:21496, solo.ckpool.org:3333").split(",") if p.strip()]
     v = form or {
@@ -493,7 +627,7 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
 
 <div class="card"><h2>Screen</h2>
 <label for="extra">Show odds, network and log book screens</label><select id="extra" name="extra">{sel(EXTRAS, v.get("extra"))}</select>
-<p class="hint">The rest of the time it shows the home screen (face, speed, best, shares), updating every 5 seconds.</p>
+<p class="hint">The rest of the time it shows the home screen (eyes, speed, total), updating every 5 seconds.</p>
 <label class="check"><input type="checkbox" name="rotate" value="yes"{" checked" if v.get("rotate") == "yes" else ""}>Turn the picture upside down</label>
 <label for="model">Screen model</label><select id="model" name="model">{sel(MODELS, v.get("model"))}</select></div>
 
@@ -507,16 +641,16 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
 <p class="hint">Changing anything in this card restarts the miner (takes a few seconds).</p></details></div>
 
 <div class="card"><h2>Updates</h2>
-<label class="check"><input type="checkbox" name="auto_update" value="yes"{" checked" if v.get("auto_update", "yes") == "yes" else ""}>Install updates automatically (checks every night)</label>
-{update_status()}</div>
+<label class="check"><input type="checkbox" name="auto_update" value="yes"{" checked" if v.get("auto_update", "yes") == "yes" else ""}>Install updates automatically (overnight)</label>
+{update_status(csrf)}</div>
 
 <div class="card"><h2>Security</h2>
 <label for="new_pin">New PIN (optional)</label><input id="new_pin" name="new_pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="leave empty to keep it">
 <p class="hint">6-8 digits. Changing it logs out every other phone or computer.</p></div>
 <div class="save"><button>Save settings</button></div></form>
-<div class="card"><h2>Check for updates now</h2><form method="post" action="/update"><input type="hidden" name="csrf" value="{csrf}">
-<p class="muted" style="margin:0">Looks for a new version straight away (works even with automatic updates off). It installs by itself if there is one; {html.escape(name)} carries on mining.</p>
-<button class="alt">⟳ Check for updates</button></form></div>
+<div class="card"><h2>{"Install the update" if ustate == "available" else "Check for updates now"}</h2><form method="post" action="/update"><input type="hidden" name="csrf" value="{csrf}">
+<p class="muted" style="margin:0">{"Puts the new version on straight away. " if ustate == "available" else "Looks for a new version straight away (works even with automatic updates off). It installs by itself if there is one. "}{html.escape(name)} carries on mining, and if anything goes wrong it puts the old version back.</p>
+<button class="{"" if ustate == "available" else "alt"}">{"Install v" + html.escape(str(uinfo.get("latest_version", ""))) + " now" if ustate == "available" else "⟳ Check for updates"}</button></form></div>
 {footer(csrf)}"""
     return page(f"{name} - settings", body)
 
@@ -616,6 +750,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     for k in [k for k, v in sessions.items() if v["exp"] < now]:
                         sessions.pop(k)
                     sessions[tok] = {"exp": now + SESSION_HOURS * 3600, "csrf": csrf}
+                ask_for_update_check(force=True)
                 return self.send(303, "", {"Location": "/",
                     "Set-Cookie": f"lotto={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_HOURS * 3600}"})
             with lock:
@@ -642,7 +777,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             os.makedirs(WEB_DIR, exist_ok=True)
             with open(os.path.join(WEB_DIR, "update-now"), "w") as fh:    # the updater service is watching for this
                 fh.write(str(int(time.time())))
-            return self.send(303, "", {"Location": "/settings?checking=1"})
+            back = (f.get("back") or [""])[0]
+            return self.send(303, "", {"Location": "/" if back == "status" else "/settings?checking=1"})
         if path == "/save":
             clean, errors = validate(f)
             if errors:

@@ -1,5 +1,5 @@
 """Run: python3 tests/test_web.py   - starts the settings page on a spare port and attacks it."""
-import configparser, http.client, os, re, shutil, socket, subprocess, sys, tempfile, time
+import configparser, http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, time
 from urllib.parse import urlencode
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -163,5 +163,32 @@ web.read_stats = lambda c: {"connected": True, "time": time.time(), "block_found
                             "hashrate": 1.2e6, "lifetime_hashes": 3.2e11}
 page_html = web.status_page("x")
 check('class="win yes"' in page_html and "WON!" in page_html and "Not yet" not in page_html, "win box turns green and says YES")
-check("320 billion" in page_html and "1.2 million a second" in page_html, "stats in plain English")
+check("320 billion" in page_html and "1.2 million guesses a second" in page_html, "stats in plain English")
+
+# update banner + login check + 24-hour charts
+ud = tempfile.mkdtemp()
+web.UPDATE_STATUS = os.path.join(ud, "status.json"); web.WEB_DIR = ud
+def ustatus(**k): json.dump(k, open(web.UPDATE_STATUS, "w"))
+ustatus(checked=time.time(), latest="f" * 40, latest_version=web.VERSION)
+check("Update available" not in web.status_page("x"), "no update banner when up to date")
+ustatus(checked=time.time(), latest="f" * 40, latest_version="99.0", latest_msg="Dockie-Miner v99.0: shiny new eyes")
+p_ = web.status_page("x")
+check("Update available: v99.0" in p_ and "Install now" in p_ and "Shiny new eyes" in p_ and 'name="back" value="status"' in p_,
+      "banner says an update is available, with an Install now button")
+check("v99.0 is available" in web.settings_page("x"), "settings page says which version is available")
+ustatus(checked=time.time(), latest="f" * 40, latest_version="99.0", result="Installing update fffffff...")
+check("Updating" in web.status_page("x"), "banner says it's installing")
+ustatus(checked=time.time() - 7200, latest_version=web.VERSION)
+web.status_page("x")
+check(os.path.exists(os.path.join(ud, "check-now")), "opening the page asks for a fresh look when the last one is old")
+os.remove(os.path.join(ud, "check-now")); ustatus(checked=time.time(), latest_version=web.VERSION)
+web.status_page("x")
+check(not os.path.exists(os.path.join(ud, "check-now")), "...but not when it looked recently")
+web.ask_for_update_check(force=True)
+check(os.path.exists(os.path.join(ud, "check-now")), "logging in always asks for a look")
+now = time.time()
+web.read_stats = lambda c: {"connected": True, "time": now, "hashrate": 1.2e6, "lifetime_hashes": 3.2e11, "temp": 60,
+                            "history": [[now - 3600 * i, 1.2e6 + i * 1000, 55 + i % 5] for i in range(24, 0, -1)]}
+p_ = web.status_page("x")
+check(p_.count("<polyline") == 2 and "24-hour average" in p_ and "<script" not in p_, "speed and temperature charts drawn (no scripts)")
 print(f"ALL {ok} WEB CHECKS PASSED")

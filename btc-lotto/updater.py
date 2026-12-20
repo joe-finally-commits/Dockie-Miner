@@ -9,9 +9,10 @@
     2 minutes. If not, the previous version is put back and that update is skipped.
   * "Install updates automatically" can be switched off on the settings page; the "Check for
     updates" button there works either way.
+  * "--check" only looks: it notes the newest version so the web page can say "update available".
 Run by hand:  sudo python3 /opt/btc-lotto/updater.py --now
 """
-import configparser, io, json, os, py_compile, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request
+import configparser, fcntl, io, json, os, py_compile, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request
 
 REPO = "joe-finally-commits/dockie-miner"
 BRANCH = "main"
@@ -20,7 +21,8 @@ PREV = "/opt/btc-lotto.prev"
 CONF = "/etc/btc-lotto/btc-lotto.ini"
 STATE_DIR = "/var/lib/btc-lotto-update"
 STATUS = os.path.join(STATE_DIR, "status.json")
-FLAG = "/var/lib/btc-lotto-web/update-now"          # the web page's "Check for updates" button
+FLAG = "/var/lib/btc-lotto-web/update-now"          # the web page's "Install now" / "Check for updates" button
+CHECK_FLAG = "/var/lib/btc-lotto-web/check-now"     # dropped when someone logs in: just look, don't install
 SERVICES = ["btc-lotto-miner", "btc-lotto-web", "btc-lotto-display"]
 MAX_DOWNLOAD = 20 * 1024 * 1024
 NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "updater.py", "VERSION"]
@@ -62,6 +64,37 @@ def latest_commit():
     if not (len(sha) == 40 and all(c in "0123456789abcdef" for c in sha)):
         raise ValueError("odd commit id")
     return sha, j.get("commit", {}).get("message", "").splitlines()[0][:120]
+
+
+def version_of(sha):
+    """The VERSION file of that commit (small, plain text)."""
+    v = get(f"https://raw.githubusercontent.com/{REPO}/{sha}/btc-lotto/VERSION", 64).decode().strip()[:8]
+    if not v or not all(c.isalnum() or c in ".-" for c in v):
+        raise ValueError("odd version")
+    return v
+
+
+def check_only(st):
+    by_login = os.path.exists(CHECK_FLAG)
+    try:
+        os.remove(CHECK_FLAG)
+    except OSError:
+        pass
+    if by_login and time.time() - st.get("checked", 0) < 120:       # GitHub allows ~60 looks an hour; don't waste them
+        log("checked moments ago")
+        return
+    st["checked"] = time.time()
+    try:
+        sha, msg = latest_commit()
+        st.update(latest=sha, latest_msg=msg)
+        if st.get("latest_version_sha") != sha:
+            st.update(latest_version=version_of(sha), latest_version_sha=sha)
+    except Exception as e:
+        st["check_error"] = f"Couldn't reach GitHub ({e.__class__.__name__})."
+    else:
+        st.pop("check_error", None)
+    save_status(st)
+    log(f"newest is v{st.get('latest_version', '?')} ({st.get('latest', '?')[:7]})")
 
 
 def safe_extract(blob, dest):
@@ -116,6 +149,9 @@ def main():
         except OSError:
             pass
     st = load_status()
+    if "--check" in sys.argv and not by_button:
+        check_only(st)
+        return
     if not (by_button or "--now" in sys.argv or auto_enabled()):
         log("auto-update is switched off on the settings page")
         return
@@ -127,7 +163,8 @@ def main():
         save_status(st)
         log(st["result"])
         return
-    st["latest"] = sha
+    st.update(latest=sha, latest_msg=msg)
+    st.pop("check_error", None)
     if sha == st.get("installed"):
         st["result"] = "Up to date."
         save_status(st)
@@ -162,6 +199,7 @@ def main():
             raise RuntimeError("services didn't come back healthy")
         ver = open(os.path.join(src, "VERSION")).read().strip()[:8]
         st.update(installed=sha, installed_at=time.time(), installed_msg=msg, version=ver,
+                  latest_version=ver, latest_version_sha=sha,
                   result=f"Updated to v{ver}: {msg}")
         st.pop("bad", None)
         log(st["result"])
@@ -180,4 +218,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(os.path.join(STATE_DIR, "lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)          # one at a time: a check never trips over an install
+        main()

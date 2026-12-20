@@ -81,6 +81,9 @@ def worker(idx, conn, results, paused):
             work = None
 
 
+HISTORY_EVERY = 600          # seconds between chart points
+HISTORY_POINTS = 150         # a bit over 24 hours
+
 class Miner:
     def __init__(self, cfg):
         m = cfg["miner"]
@@ -124,6 +127,7 @@ class Miner:
         self.active = self.threads
         self.temp = None
         self.stop = False
+        self.history = self._load_history()
 
     # ---------- persistence ----------
     def _load_best(self):
@@ -151,8 +155,35 @@ class Miner:
             json.dump(self.best, f)
         os.replace(tmp, os.path.join(self.state_dir, "best.json"))
 
+    def _load_history(self):
+        try:
+            with open(os.path.join(self.state_dir, "history.json")) as f:
+                h = json.load(f)
+            return [x for x in h if isinstance(x, list) and len(x) == 3][-HISTORY_POINTS:]
+        except Exception:
+            return []
+
+    def _sample_history(self):
+        """Every 10 minutes note the speed and temperature, for the web page's 24-hour chart."""
+        now = time.time()
+        if self.history and now - self.history[-1][0] < HISTORY_EVERY:
+            return
+        if not self.rate:
+            return
+        self.history.append([int(now), round(self.rate), round(self.temp, 1) if self.temp else None])
+        self.history = [x for x in self.history if now - x[0] < 86400 + HISTORY_EVERY][-HISTORY_POINTS:]
+        tmp = os.path.join(self.state_dir, "history.json.tmp")
+        try:
+            with open(tmp, "w") as f:
+                json.dump(self.history, f)
+            os.replace(tmp, os.path.join(self.state_dir, "history.json"))
+        except OSError:
+            pass
+
     def write_stats(self):
+        self._sample_history()
         s = {
+            "history": self.history,
             "time": time.time(), "uptime": time.time() - self.started, "hashrate": self.rate,
             "hashes": self.hash_total, "threads": self.threads, "active_threads": self.active,
             "accepted": self.accepted, "rejected": self.rejected, "pool": self.pool,

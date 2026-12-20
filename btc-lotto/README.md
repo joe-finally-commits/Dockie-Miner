@@ -17,6 +17,8 @@ finds a block, the reward (3.125 BTC + fees) goes to your address. The odds are 
   checks, no JavaScript. Saving restarts the miner only when a mining setting changed.
 * `updater.py` — nightly auto-update from GitHub (public repo, no keys): exact commit download,
   safe unpack, compile check, install, health check, automatic rollback. Can be switched off.
+  It also *looks* (installs nothing) every 4 hours and when you open the web page, so the page can
+  show "Update available" with an **Install now** button.
 * `install.sh` — installs it all as services that start at boot (safe to re-run).
 
 ## Install

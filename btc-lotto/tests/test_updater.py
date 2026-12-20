@@ -14,6 +14,7 @@ def tgz(files, extra=None):
 d = tempfile.mkdtemp()
 U.APP, U.PREV, U.STATE_DIR = os.path.join(d, "app"), os.path.join(d, "app.prev"), os.path.join(d, "state")
 U.STATUS, U.FLAG, U.CONF = os.path.join(U.STATE_DIR, "status.json"), os.path.join(d, "flag"), os.path.join(d, "conf.ini")
+U.CHECK_FLAG = os.path.join(d, "check-flag")
 os.makedirs(U.APP)
 for n in U.NEEDED: open(os.path.join(U.APP, n), "w").write("# old\n")
 
@@ -68,4 +69,19 @@ assert state["installs"] == 2
 open(U.FLAG, "w").write("1"); U.main()
 assert state["installs"] == 3 and not os.path.exists(U.FLAG) and json.load(open(U.STATUS))["installed"] == "d" * 40
 print("  ok - with auto-update off, only the 'Check for updates' button installs")
+# --check only looks, even with auto-update off, and notes the new version for the web page
+state.update(sha="e" * 40); U.version_of = lambda sha: "9.9"
+sys.argv = ["updater.py", "--check"]; U.main(); sys.argv = ["updater.py"]
+st = json.load(open(U.STATUS))
+assert state["installs"] == 3 and st["latest"] == "e" * 40 and st["latest_version"] == "9.9" and st["installed"] == "d" * 40, st
+calls = []
+U.latest_commit = lambda: calls.append(1) or (_ for _ in ()).throw(OSError("offline"))
+open(U.CHECK_FLAG, "w").write("1")
+sys.argv = ["updater.py", "--check"]; U.main(); sys.argv = ["updater.py"]
+assert not calls and not os.path.exists(U.CHECK_FLAG), "a second look within 2 minutes should be skipped"
+st = json.load(open(U.STATUS)); st["checked"] = 0; json.dump(st, open(U.STATUS, "w"))
+sys.argv = ["updater.py", "--check"]; U.main(); sys.argv = ["updater.py"]
+st = json.load(open(U.STATUS))
+assert calls and "check_error" in st and st["latest_version"] == "9.9"
+print("  ok - '--check' only notes the newest version (installs nothing), and copes with no internet")
 print("UPDATER TESTS PASSED")

@@ -158,6 +158,44 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+# every few hours, just LOOK for a new version so the web page can say "update available"
+cat > /etc/systemd/system/btc-lotto-update-check.service <<UNIT
+[Unit]
+Description=btc-lotto: see if a new version is out (installs nothing)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 $APP/updater.py --check
+UNIT
+
+cat > /etc/systemd/system/btc-lotto-update-check.timer <<UNIT
+[Unit]
+Description=Look for btc-lotto updates every few hours
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=4h
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+# logging in to the web page drops this file, so Dockie looks for a new version straight away
+cat > /etc/systemd/system/btc-lotto-update-check.path <<UNIT
+[Unit]
+Description=btc-lotto: look for an update when someone logs in to the web page
+
+[Path]
+PathExists=/var/lib/btc-lotto-web/check-now
+Unit=btc-lotto-update-check.service
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
 # the settings page's "Check for updates now" button drops this file
 cat > /etc/systemd/system/btc-lotto-update.path <<UNIT
 [Unit]
@@ -190,7 +228,7 @@ systemctl daemon-reexec
 
 systemctl daemon-reload
 systemctl enable btc-lotto-miner btc-lotto-web btc-lotto-display >/dev/null
-systemctl enable --now btc-lotto-update.timer btc-lotto-update.path >/dev/null 2>&1 || true
+systemctl enable --now btc-lotto-update.timer btc-lotto-update.path btc-lotto-update-check.timer btc-lotto-update-check.path >/dev/null 2>&1 || true
 systemctl restart btc-lotto-web btc-lotto-miner btc-lotto-display
 sleep 3
 echo
