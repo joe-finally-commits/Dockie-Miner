@@ -12,7 +12,7 @@ Safety design:
 """
 import configparser, hashlib, hmac, html, http.server, ipaddress, json, os, re, secrets, socket, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from moods import MOOD_WORDS, duration, human as short, long_duration, mood, odds, saying, words  # noqa: E402
+from moods import MOOD_WORDS, duration, human as short, long_duration, mood, odds, saying, wins, words  # noqa: E402
 from eyes import svg_eyes  # noqa: E402
 from urllib.parse import parse_qs
 
@@ -320,7 +320,7 @@ justify-content:center;font-size:40px;line-height:1;color:var(--muted)}
 .win .wq{color:var(--muted);font-weight:600;font-size:14px}.win .wa{font-size:26px;font-weight:800;line-height:1.2}
 .win p{margin:6px 0 0;font-size:14px;color:var(--muted)}
 .win.yes{background:#1f7a33;border-color:#1f7a33;color:#fff}.win.yes .tick{background:#fff;color:#1f7a33;border-color:#fff}
-.win.yes .wq,.win.yes p{color:#e6f6e9}.win.yes a{color:#fff;font-weight:700}
+.win.yes .wq,.win.yes p{color:#e6f6e9}.win button.seen{background:#fff;color:#1f7a33;margin-top:12px}.win.yes a{color:#fff;font-weight:700}
 @media(min-width:600px){.tiles{grid-template-columns:repeat(4,1fr)}}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .tile span{display:block;color:var(--muted);font-size:13px}.tile b{font-size:20px;display:block;overflow-wrap:anywhere}
@@ -516,11 +516,12 @@ def chart(points, fmt, label, unit_note, floor=None, ceil=None):
             f'<div class="ax"><span>24 h ago</span><span>{unit_note}</span><span>now</span></div></div>')
 
 
-def status_page(csrf, rotated=False):
+def status_page(csrf, rotated=False, seen=False):
     c = load_cfg()
     name = c.get("display", "name", fallback="Dockie")
     addr = c.get("miner", "address", fallback="").strip()
     st = read_stats(c) or {"connected": False}
+    st["win_unseen"] = wins(st) > c.getint("win", "seen", fallback=0)
     md = mood(st)
     tick = int(time.time() // 10)
     if st.get("connected"):
@@ -535,6 +536,8 @@ def status_page(csrf, rotated=False):
     n = html.escape(name)
     a = html.escape(addr)
     msgs = '<div class="ok">Flipped! The screen redraws in a few seconds.</div>' if rotated else ""
+    if seen:
+        msgs += f'<div class="ok">{n} is back to its normal screen. The win stays recorded on this page.</div>'
 
     # ---- the big question: have we won? ----
     if st.get("block_found"):
@@ -545,6 +548,9 @@ def status_page(csrf, rotated=False):
 <p>{n} found a winning block on {html.escape(when)}. The prize (about 3.125 BTC) goes straight to your wallet.
 It can be spent after about 100 more blocks (roughly 17 hours).</p>
 {f'<p><a href="https://mempool.space/address/{a}" rel="noreferrer" target="_blank">See it arrive on mempool.space</a></p>' if addr else ''}
+{f"""<form method="post" action="/seen"><input type="hidden" name="csrf" value="{csrf}">
+<button class="seen">✓ I've checked my wallet</button></form>
+<p>{n} keeps showing the win screen until you press this.</p>""" if st["win_unseen"] else ""}
 </div></div>"""
     else:
         win = f"""<div class="win"><div class="tick"></div><div>
@@ -767,7 +773,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path, _, q = self.path.partition("?")
         if path == "/settings":
             return self.send(200, settings_page(s["csrf"], saved=q == "saved=1", checking=q == "checking=1"))
-        self.send(200, status_page(s["csrf"], rotated=q == "rotated=1"))
+        self.send(200, status_page(s["csrf"], rotated=q == "rotated=1", seen=q == "seen=1"))
 
     def do_POST(self):
         if not self.guard():
@@ -817,6 +823,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             c["display"]["rotate"] = "no" if c["display"].get("rotate", "no").lower() in ("yes", "true", "1") else "yes"
             save_cfg(c)
             return self.send(303, "", {"Location": "/?rotated=1"})
+        if path == "/seen":                      # "I've checked my wallet": the win screen can go
+            c = load_cfg()
+            if not c.has_section("win"):
+                c.add_section("win")
+            c["win"]["seen"] = str(wins(read_stats(c) or {}))
+            save_cfg(c)
+            return self.send(303, "", {"Location": "/?seen=1"})
         if path == "/update":
             os.makedirs(WEB_DIR, exist_ok=True)
             with open(os.path.join(WEB_DIR, "update-now"), "w") as fh:    # the updater service is watching for this

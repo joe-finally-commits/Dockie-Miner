@@ -195,6 +195,12 @@ web.read_stats = lambda c: {"connected": True, "time": time.time(), "block_found
                             "hashrate": 1.2e6, "lifetime_hashes": 3.2e11}
 page_html = web.status_page("x")
 check('class="win yes"' in page_html and "WON!" in page_html and "Not yet" not in page_html, "win box turns green and says YES")
+check("I've checked my wallet" in page_html and 'action="/seen"' in page_html, "a win asks the owner to check their wallet")
+cfg_ = web.load_cfg(); cfg_.add_section("win") if not cfg_.has_section("win") else None; cfg_["win"]["seen"] = "1"; web.save_cfg(cfg_)
+page_html = web.status_page("x", seen=True)
+check("WON!" in page_html and "I've checked my wallet" not in page_html and "back to its normal screen" in page_html,
+      "after 'I've checked', the win stays on the page but the button goes")
+cfg_["win"]["seen"] = "0"; web.save_cfg(cfg_)
 check("320 billion" in page_html and "1.2 million guesses a second" in page_html, "stats in plain English")
 
 # update banner + login check + 24-hour charts

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from moods import human, duration, luck_days, mood, saying, odds, words  # noqa: E402
+from moods import human, duration, luck_days, mood, saying, odds, wins, words  # noqa: E402
 import eyes  # noqa: E402
 
 W, H = 250, 122
@@ -194,14 +194,17 @@ def extra_screens(st, net, name="Dockie"):
 def block_screen(tick, name="Dockie"):
     img, d = blank()
     d.rectangle([0, 0, W, 15], fill=0)
-    d.text((3, 0), "WE WON!  WE WON!  WE WON!", font=F["mb"], fill=255)
+    tw = d.textlength("WE WON!", font=F["mb"])
+    gap = (W - 3 * tw) / 4                      # three, spread evenly across the bar
+    for i in range(3):
+        d.text((round(gap + i * (tw + gap)), 0), "WE WON!", font=F["mb"], fill=255)
     eyes.draw(d, "party", LOOKS[tick % len(LOOKS)])
     d.text((132, 22), "I FOUND", font=F["rate"], fill=0)
     d.text((132, 48), "A BLOCK!", font=F["rate"], fill=0)
-    d.text((132, 80), "Check your", font=F["mb"], fill=0)
-    d.text((132, 94), "wallet!", font=F["mb"], fill=0)
+    d.text((132, 76), "Check your", font=F["mb"], fill=0)
+    d.text((132, 90), "wallet!", font=F["mb"], fill=0)
     d.line([0, H - 15, W, H - 15], fill=0)
-    d.text((3, H - 13), "about 3.125 BTC is on its way to you", font=F["s"], fill=0)
+    d.text((3, H - 13), "Checked? Say so on the web page", font=F["s"], fill=0)
     return img
 
 
@@ -293,6 +296,7 @@ def read_config():
         "extra": EXTRA_CHOICES.get(extra, 15),
         "name": (dc.get("name", "Dockie") or "Dockie").strip()[:12],
         "address": cfg.get("miner", "address", fallback="").strip(),
+        "seen": cfg.getint("win", "seen", fallback=0),      # wins the owner has said they've checked
         "stats": os.path.join(cfg.get("paths", "stats_dir", fallback=cfg.get("paths", "state_dir", fallback="/run/btc-lotto")), "stats.json"),
     }
 
@@ -344,7 +348,10 @@ def main():
             pic = setup_screen(c["name"])         # first run only
         else:
             st = read_stats(c["stats"])
-            if st.get("block_found"):
+            # a win stays on screen - through restarts and updates - until the owner presses
+            # "I've checked my wallet" on the web page
+            st["win_unseen"] = wins(st) > c["seen"]
+            if st["win_unseen"]:
                 pic, peek = block_screen(tick, c["name"]), []
             elif peek or (c["extra"] and time.time() >= next_peek):
                 if not peek:

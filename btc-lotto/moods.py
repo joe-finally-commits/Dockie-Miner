@@ -56,7 +56,7 @@ def luck_days(st):
 
 def mood(st):
     now = time.time()
-    if st.get("block_found"):
+    if st.get("win_unseen", st.get("block_found")):
         return "party"
     if not st.get("connected"):
         return "lost" if st.get("time") and now - st["time"] > 900 else "sleepy"
@@ -116,3 +116,8 @@ def long_duration(sec):
     if h:
         return pl(h, "hour") + (" " + pl(m, "minute") if m else "")
     return pl(m, "minute")
+
+
+def wins(st):
+    """How many blocks Dockie has ever found."""
+    return int(st.get("blocks") or (1 if st.get("block_found") else 0))
