@@ -24,6 +24,8 @@ def shapes(mood, look=0.0, shut=False):
     Each item: (kind, data). kinds: rrect [x0,y0,x1,y1,radius], poly [pts], white_poly [pts],
     ellipse [x0,y0,x1,y1], white_ellipse, arc [x0,y0,x1,y1,start,end,width], line [x0,y0,x1,y1,width],
     text [x,y,size,str]."""
+    if mood != "work":
+        look = 0                             # only the plain eyes glance about; the emotes stay put
     out = []
     for i, (bx, cy) in enumerate(EYE_C):
         cx = bx + look * 15                  # glance: both eyes slide well over to that side

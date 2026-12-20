@@ -138,7 +138,7 @@ def home_screen(st, tick, name="Dockie", shut=False):
         + f"  {st.get('active_threads', 0)}/{st.get('threads', 0)} cores"
     d.text((3, H - 13), left, font=F["s"], fill=0)
     pool = (st.get("pool") or "no pool").split(":")[0].replace("solo.", "")
-    pool = pool.rsplit(".", 1)[0][:12] if "." in pool else pool[:12]
+    pool = pool[:16]
     right = f"{pool}  v{VERSION}"                 # version shows when an update has landed
     d.text((W - 3 - d.textlength(right, font=F["s"]), H - 13), right, font=F["s"], fill=0)
     return img

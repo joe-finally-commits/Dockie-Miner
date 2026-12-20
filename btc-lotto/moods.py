@@ -19,7 +19,7 @@ SAYS = {
 MOOD_WORDS = {
     "work": "Mining away", "happy": "Happy - a share was accepted", "proud": "Proud - new personal best!",
     "party": "FOUND A BLOCK!", "hot": "Too warm - easing off", "sleepy": "Waiting for the pool",
-    "lost": "Can't reach a pool", "lucky": "Lucky streak", "grumpy": "Grumpy - no new best for days",
+    "lost": "Can't reach a pool", "lucky": "Lucky - beat its best guess today", "grumpy": "Grumpy - no new best for days",
     "glum": "Glum - a long dry spell",
 }
 
