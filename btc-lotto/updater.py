@@ -23,7 +23,7 @@ STATUS = os.path.join(STATE_DIR, "status.json")
 FLAG = "/var/lib/btc-lotto-web/update-now"          # the web page's "Check for updates" button
 SERVICES = ["btc-lotto-miner", "btc-lotto-web", "btc-lotto-display"]
 MAX_DOWNLOAD = 20 * 1024 * 1024
-NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "updater.py", "VERSION"]
+NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "updater.py", "VERSION"]
 
 
 def log(msg):

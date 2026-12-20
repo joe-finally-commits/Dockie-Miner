@@ -2,23 +2,10 @@
 Plain Python, no extra packages."""
 import time
 
-# Faces: each mood has a few frames; the face changes every few seconds.
-FACES = {
-    "work":   ["( ◕‿◕)", "(◕‿◕ )", "(◕‿‿◕)", "(•‿‿•)"],
-    "happy":  ["(^‿‿^)", "(◕‿‿◕)"],
-    "proud":  ["(⌐■_■)", "(✜‿‿✜)"],
-    "party":  ["(♥‿‿♥)", "(☼‿‿☼)"],
-    "hot":    ["(°▃▃°)", "(◉_◉)"],
-    "sleepy": ["(-_-)", "(ᴗ_ᴗ)"],
-    "lost":   ["(×_×)", "(☉_☉ )"],
-    "lucky":  ["(✜‿‿✜)", "(◕‿‿◕)"],
-    "grumpy": ["(¬_¬)", "(¬_¬ )"],
-    "glum":   ["(╥_╥)", "(-_-)"],
-}
 SAYS = {
     "work":   ["Hauling hashes...", "Every guess is a lottery ticket!", "Feeling lucky today.",
                "Crunching numbers...", "One of these is the one!", "Just me and SHA-256.",
-               "Rolling the dice {r} times a sec"],
+               "{r} dice rolls a second!"],
     "happy":  ["Share accepted!", "The pool likes me!", "Nailed one!"],
     "proud":  ["NEW PERSONAL BEST!", "Look at that number!", "Best hash ever!"],
     "party":  ["I FOUND A BLOCK!!!", "WE'RE RICH?!"],
@@ -88,11 +75,6 @@ def mood(st):
         if days >= 3:
             return "grumpy"
     return "work"
-
-
-def face(st, tick=0):
-    f = FACES[mood(st)]
-    return f[tick % len(f)]
 
 
 def saying(st, tick=0):

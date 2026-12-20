@@ -12,7 +12,8 @@ Safety design:
 """
 import configparser, hmac, html, http.server, ipaddress, json, os, re, secrets, socket, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from moods import MOOD_WORDS, duration, face, human as short, long_duration, mood, odds, saying, words  # noqa: E402
+from moods import MOOD_WORDS, duration, human as short, long_duration, mood, odds, saying, words  # noqa: E402
+from eyes import svg_eyes  # noqa: E402
 from urllib.parse import parse_qs
 
 CONF = os.environ.get("BTC_LOTTO_CONF", "/etc/btc-lotto/btc-lotto.ini")
@@ -238,8 +239,6 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 a{color:var(--accent)}
 .top{display:flex;align-items:center;gap:8px;margin:4px 0 14px}
 .brand{font-weight:800;font-size:19px;margin-right:auto;display:flex;align-items:center;gap:8px}
-.brand .box{width:30px;height:20px;border-radius:3px;background:var(--accent);
-background-image:repeating-linear-gradient(90deg,transparent 0 4px,rgba(0,0,0,.18) 4px 6px)}
 .tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
 .tabs a{padding:6px 14px;border-radius:999px;text-decoration:none;color:var(--muted);font-weight:600;font-size:14px}
 .tabs a.on{background:var(--ink);color:var(--bg)}
@@ -250,7 +249,7 @@ box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .eink .row1{display:flex;justify-content:space-between;font:700 13px ui-monospace,Menlo,Consolas,monospace;
 border-bottom:1.5px solid #191919;padding-bottom:4px}
 .eink .mid{display:flex;align-items:center;gap:12px;padding:10px 0 6px}
-.eink .face{font:700 clamp(30px,9vw,44px) ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+.eink .face{flex:none;width:clamp(110px,32vw,150px)}.eink .face svg{display:block;width:100%;height:auto;fill:#191919;color:#191919}.eink .face .w{fill:var(--eink)}
 .eink .rate{font-weight:800;font-size:clamp(22px,6vw,30px);line-height:1.1}
 .eink .small{font-size:13px}
 .eink .say{font-weight:700;font-size:15px;border-top:1.5px solid #191919;padding-top:6px}
@@ -310,9 +309,9 @@ def page(title, body, refresh=None):
 def top(name, tab):
     n = html.escape(name)
     if tab is None:
-        return f'<div class="top"><div class="brand"><span class="box"></span>{n}</div></div>'
+        return f'<div class="top"><div class="brand">{n}</div></div>'
     on = lambda t: ' class="on"' if t == tab else ""
-    return (f'<div class="top"><div class="brand"><span class="box"></span>{n}</div><nav class="tabs">'
+    return (f'<div class="top"><div class="brand">{n}</div><nav class="tabs">'
             f'<a href="/"{on("status")}>Status</a><a href="/settings"{on("settings")}>Settings</a></nav></div>')
 
 
@@ -327,7 +326,7 @@ def login_page(msg=""):
     n = html.escape(name)
     body = f"""{top(name, None)}
 <div class="eink"><div class="row1"><span>{n}&gt;</span><span>locked</span></div>
-<div class="mid"><div class="face">(◕‿‿◕)</div><div><div class="rate">Hello!</div>
+<div class="mid"><div class="face">{svg_eyes("happy")}</div><div><div class="rate">Hello!</div>
 <div class="small">Type the PIN to come in.</div></div></div></div>
 <div class="card" style="margin-top:14px">
 {f'<div class="err">{html.escape(msg)}</div>' if msg else ''}
@@ -396,7 +395,7 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 <p>{n} checks every guess. If one ever wins, this box turns green and says YES.</p></div></div>"""
 
     eink = f"""<div class="eink"><div class="row1"><span>{n}&gt;{f" · day {age}" if age else ""}</span><span>{"●" if st.get("connected") else "○"} {time.strftime("%H:%M")}</span></div>
-<div class="mid"><div class="face">{html.escape(face(st, tick))}</div>
+<div class="mid"><div class="face">{svg_eyes(md, (0, 0, -1, 0, 0, 1)[tick % 6])}</div>
 <div><div class="flip"><div class="rate fa">{short(st.get("hashrate", 0), "H/s")}<span class="unit"> hash rate</span></div>
 <div class="rate fb">{words(st.get("hashrate", 0))}<span class="unit"> guesses/sec</span></div></div>
 <div class="small"><b>{words(st.get("lifetime_hashes", 0))}</b> guesses in total</div></div></div>

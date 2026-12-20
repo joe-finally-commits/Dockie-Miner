@@ -5,7 +5,7 @@ in a 3D-printed shipping-container case. It solo-mines (a real, if astronomicall
 a whole block reward), shows a friendly face and its hash rate on the e-paper screen, and has a
 phone-friendly status and settings page at `http://<hostname>.local`.
 
-![screen](btc-lotto/preview-home-screen.png)
+![screen](btc-lotto/eyes-on-screen.png)
 
 * `btc-lotto/` — the software: miner, e-paper display, web page, auto-updater, installer, tests.
   Start with [`btc-lotto/SETUP-GUIDE.md`](btc-lotto/SETUP-GUIDE.md).

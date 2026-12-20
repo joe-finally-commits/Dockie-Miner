@@ -11,7 +11,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from moods import human, duration, luck_days, mood, face, saying, odds, words  # noqa: E402
+from moods import human, duration, luck_days, mood, saying, odds, words  # noqa: E402
+import eyes  # noqa: E402
 
 W, H = 250, 122
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -38,9 +39,21 @@ def font(size, bold=False, path=None):
 
 
 F = {k: font(*v) for k, v in {"s": (10,), "m": (12,), "mb": (12, True), "l": (16, True),
-                              "xl": (22, True), "rate": (20, True)}.items()}
-FACE = font(30, path=MONO)
-FACE_BIG = font(36, path=MONO)
+                              "xl": (22, True), "rate": (20, True), "say": (11, True), "sb": (10, True),
+                              "xs": (9,), "xsb": (9, True)}.items()}
+
+
+def italic(img, xy, text, fnt, slant=0.2):
+    """Draw slanted (italic) text: the italic DejaVu font isn't installed on Raspberry Pi OS by
+    default, so draw it upright and shear it."""
+    tmp = ImageDraw.Draw(Image.new("1", (1, 1)))
+    w, h = int(tmp.textlength(text, font=fnt)) + 4, fnt.size + 6
+    pad = int(h * slant) + 1
+    layer = Image.new("L", (w + pad, h), 0)
+    ImageDraw.Draw(layer).text((pad, 0), text, font=fnt, fill=255)
+    sheared = layer.transform(layer.size, Image.AFFINE, (1, slant, -slant * h, 0, 1, 0), resample=Image.BILINEAR)
+    mask = sheared.point(lambda v: 255 if v > 110 else 0).convert("1")
+    img.paste(0, (xy[0] - pad + int(slant * h / 2), xy[1]), mask)
 
 
 class Net:
@@ -98,25 +111,26 @@ def top_bar(d, left, st):
     d.line([0, 15, W, 15], fill=0)
 
 
-def home_screen(st, tick, name="Dockie"):
-    """The main screen: face, speed, best, shares and what it's thinking."""
+LOOKS = [0, 0, 0, -1, 0, 0, 0, 1]                # glance left now and then, then right
+BLINKERS = ("work", "hot", "grumpy", "glum")      # moods whose eyes are open normal shapes
+
+
+def home_screen(st, tick, name="Dockie", shut=False):
+    """The main screen: Dockie's eyes on the left; speed, totals and what it's saying on the right."""
     img, d = blank()
     born = st.get("born")
     top_bar(d, name + ">" + (f"  day {int((time.time() - born) // 86400) + 1}" if born else ""), st)
-    # the face, big, on the left; changes frame every refresh or two
-    d.text((2, 22), face(st, tick // 2), font=FACE, fill=0)
+    # the eyes, big, on the left
+    eyes.draw(d, mood(st), LOOKS[tick % len(LOOKS)], shut, lambda size: font(size, True))
     # live numbers on the right, in plain words
     x = 132
     d.text((x, 17), human(st.get("hashrate", 0), "H/s"), font=F["rate"], fill=0)
     d.text((x, 39), words(st.get("hashrate", 0), True) + " guesses/sec", font=F["s"], fill=0)
-    d.text((x, 54), "total", font=F["s"], fill=0)
-    d.text((x + 30, 51), words(st.get("lifetime_hashes", 0), True), font=F["mb"], fill=0)
-    won = st.get("block_found")
-    d.text((x, 68), "won?", font=F["s"], fill=0)
-    d.text((x + 30, 65), "YES!!" if won else "not yet", font=F["mb"], fill=0)
-    # what it's saying - changes every minute or so
-    for i, line in enumerate(wrap(d, saying(st, tick // 12), F["mb"], W - 6, 1)):
-        d.text((3, 80 + i * 13), line, font=F["mb"], fill=0)
+    d.text((x, 53), "total", font=F["xs"], fill=0)
+    d.text((x + 26, 53), words(st.get("lifetime_hashes", 0), True), font=F["xsb"], fill=0)
+    # what it's saying (right column, under the numbers) - changes every minute or so
+    for i, line in enumerate(wrap(d, saying(st, tick // 12), F["say"], W - x - 7, 2)):
+        italic(img, (x, 71 + i * 12), line, F["say"])
     # bottom line
     d.line([0, H - 15, W, H - 15], fill=0)
     temp = st.get("temp")
@@ -177,12 +191,17 @@ def extra_screens(st, net, name="Dockie"):
     return out
 
 
-def block_screen(tick):
-    img = Image.new("1", (W, H), 0)
-    d = ImageDraw.Draw(img)
-    d.text((8, 6), face({"block_found": True}, tick), font=FACE_BIG, fill=255)
-    d.text((8, 52), "I FOUND A BLOCK!", font=F["xl"], fill=255)
-    d.text((8, 88), "Check your wallet!", font=F["l"], fill=255)
+def block_screen(tick, name="Dockie"):
+    img, d = blank()
+    d.rectangle([0, 0, W, 15], fill=0)
+    d.text((3, 0), "WE WON!  WE WON!  WE WON!", font=F["mb"], fill=255)
+    eyes.draw(d, "party", LOOKS[tick % len(LOOKS)])
+    d.text((132, 22), "I FOUND", font=F["rate"], fill=0)
+    d.text((132, 48), "A BLOCK!", font=F["rate"], fill=0)
+    d.text((132, 80), "Check your", font=F["mb"], fill=0)
+    d.text((132, 94), "wallet!", font=F["mb"], fill=0)
+    d.line([0, H - 15, W, H - 15], fill=0)
+    d.text((3, H - 13), "about 3.125 BTC is on its way to you", font=F["s"], fill=0)
     return img
 
 
@@ -326,7 +345,7 @@ def main():
         else:
             st = read_stats(c["stats"])
             if st.get("block_found"):
-                pic, peek = block_screen(tick), []
+                pic, peek = block_screen(tick, c["name"]), []
             elif peek or (c["extra"] and time.time() >= next_peek):
                 if not peek:
                     peek = extra_screens(st, net.get(), c["name"])
@@ -337,6 +356,10 @@ def main():
                 if c["extra"]:
                     net.get()                     # keep network facts fresh in the background
                 pic = home_screen(st, tick, c["name"])
+                # a quick blink now and then (eyes shut for a moment, then open again)
+                if tick % 6 == 5 and mood(st) in BLINKERS and not full:
+                    scr.show(home_screen(st, tick, c["name"], shut=True))
+                    time.sleep(0.15)
         scr.show(pic, full)
         full = False
         tick += 1
@@ -351,7 +374,7 @@ def main():
                 pass
     img, d = blank()
     top_bar(d, c["name"] + ">", {"connected": False})
-    d.text((2, 24), "(ᴗ_ᴗ)", font=FACE, fill=0)
+    eyes.draw(d, "sleepy", 0, True, lambda size: font(size, True))
     d.text((132, 34), "Dock closed", font=F["l"], fill=0)
     d.text((132, 54), "for now", font=F["l"], fill=0)
     scr.off(img)

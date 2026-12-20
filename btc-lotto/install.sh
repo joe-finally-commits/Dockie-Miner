@@ -30,7 +30,7 @@ fi
 
 echo "==> Installing btc-lotto"
 install -m 755 "$HERE/miner.py" "$HERE/display.py" "$HERE/web.py" "$APP/"
-install -m 644 "$HERE/moods.py" "$APP/"
+install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$APP/"
 install -m 755 "$HERE/updater.py" "$APP/"
 install -m 644 "$HERE/VERSION" "$APP/"
 id btclotto >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin btclotto
