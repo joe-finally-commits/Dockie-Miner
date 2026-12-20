@@ -25,3 +25,5 @@ stats_dir = /run/btc-lotto
 [herd]
 # let Dockies on this home network find each other and add up their speed
 enabled = yes
+# answer at the address all the Dockies share (http://btc-lotto.local) when it's this one's turn
+shared = yes

@@ -73,4 +73,87 @@ stop.set()
 s.close()
 time.sleep(0.2)
 
+# ---------------- the shared address (http://btc-lotto.local) ----------------
+q = herd.parse(hello(host="Btc-Lotto-PI3", lead=1, can=True), "192.168.1.50")
+check(q["host"] == "btc-lotto-pi3" and q["lead"] and q["can"], "a hello carries its own name and whether it holds the shared address")
+q = herd.parse(hello(host="evil.com/x", lead="yes", can=5), "192.168.1.50")
+check(q["host"] == "" and not q["lead"] and not q["can"], "a bad name or odd flags are ignored")
+q = herd.parse(hello(), "192.168.1.50")
+check(q["host"] == "" and not q["lead"], "an older Dockie (no name, no flags) still fits in")
+
+P = lambda i, **k: dict({"id": i, "asleep": False, "lead": False, "can": True, "host": ""}, **k)
+D = herd.decide
+check(D("5" * 16, "pi3", None, False, []) == (False, "off"), "switched off: never holds it")
+check(D("5" * 16, "btc-lotto", "btc-lotto", False, []) == (False, "native"), "a Pi actually called btc-lotto never claims it twice")
+check(D("5" * 16, "pi3", "btc-lotto", False, [P("1" * 16, host="btc-lotto", asleep=True)])[0] is False,
+      "nobody claims it while a Pi called btc-lotto was heard from lately (even if it's rebooting)")
+check(D("5" * 16, "pi3", "btc-lotto", False, []) == (True, "mine"), "on its own, a Dockie takes it")
+check(D("5" * 16, "pi3", "btc-lotto", False, [P("9" * 16)]) == (True, "mine"), "the lowest id takes it")
+check(D("9" * 16, "pi3", "btc-lotto", False, [P("5" * 16)]) == (False, "other"), "a higher id waits")
+check(D("5" * 16, "pi3", "btc-lotto", False, [P("9" * 16, can=False)]) == (True, "mine"),
+      "a Dockie that can't hold it isn't waited for")
+check(D("1" * 16, "pi3", "btc-lotto", False, [P("9" * 16, lead=True)]) == (False, "other"),
+      "whoever already holds it keeps it, even if a lower id turns up (no flip-flopping)")
+check(D("1" * 16, "pi3", "btc-lotto", False, [P("9" * 16, lead=True, asleep=True)]) == (True, "mine"),
+      "if the one holding it goes to sleep, another takes over")
+check(D("9" * 16, "pi3", "btc-lotto", True, [P("1" * 16, lead=True)]) == (False, "handover"),
+      "two holding it at once: the higher id lets go")
+check(D("1" * 16, "pi3", "btc-lotto", True, [P("9" * 16, lead=True)]) == (True, "holding"), "...and the lower id keeps it")
+
+# the steward, end to end, with a stand-in for avahi-publish
+fake = os.path.join(d, "fake-publish")
+open(fake, "w").write("#!/bin/sh\n[ -f \"$0.fail\" ] && { sleep 30; exit 1; }\n"
+                      "echo \"$@\" > \"$0.args\"\necho \"Established under name '$1'\" >&2\nexec sleep 300\n")
+os.chmod(fake, 0o755)
+herd.PUBLISH, herd.GRACE, herd.EVERY, herd.BACKOFF = [fake], 0, 0.4, 2
+herd.my_ip = lambda: "192.168.1.77"
+herd._me = "5" * 16
+herd._peers.clear()
+want = {"name": "btc-lotto"}
+def run():
+    st = __import__("threading").Event()
+    __import__("threading").Thread(target=herd._steward, args=(st, lambda: want["name"], 0), daemon=True).start()
+    return st
+def wait_for(cond, t=6):
+    end = time.time() + t
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.1)
+    return False
+st = run()
+check(wait_for(lambda: herd.shared_status()["held"]), "with nobody else about, this Dockie takes the shared address")
+check(open(fake + ".args").read().split() == ["btc-lotto.local", "192.168.1.77"], "...asking avahi for btc-lotto.local at its own address")
+proc = herd._shared["proc"]
+herd.remember(herd.parse(hello(id="1" * 16, name="Loft", lead=1, can=1), "192.168.1.51"))
+check(wait_for(lambda: not herd.shared_status()["held"]) and wait_for(lambda: proc.poll() is not None),
+      "when a lower id is found holding it too, this one lets go and stops avahi")
+check(herd.shared_status()["holder"] == "Loft", "and says which Dockie holds it")
+herd._peers.clear()
+check(wait_for(lambda: herd.shared_status()["held"]), "when that one disappears, this one takes it back")
+herd.remember(herd.parse(hello(id="2" * 16, name="Zero", host="btc-lotto"), "192.168.1.52"))
+check(wait_for(lambda: not herd.shared_status()["held"]) and wait_for(lambda: herd.shared_status()["why"] == "taken"),
+      "a Dockie actually called btc-lotto turns up: this one steps aside")
+herd._peers.clear()
+check(wait_for(lambda: herd.shared_status()["held"]), "...and takes it again once that one has been renamed and forgotten")
+want["name"] = None
+check(wait_for(lambda: not herd.shared_status()["held"]) and wait_for(lambda: herd.shared_status()["why"] == "off"),
+      "switching it off lets go straight away")
+st.set(); time.sleep(0.5)
+open(fake + ".fail", "w").close()
+want["name"] = "btc-lotto"
+herd._shared["retry"] = 0
+herd.PUBLISH = [fake]
+st = run()
+t0 = time.time()
+check(wait_for(lambda: herd.shared_status()["why"] == "clash", 15) and not herd.shared_status()["held"],
+      "if avahi never confirms (the name's in use elsewhere), it isn't counted as held")
+check(herd._shared["proc"] is None, "...the attempt is stopped, not left hanging")
+st.set(); time.sleep(0.5)
+herd.PUBLISH = ["no-such-program-here"]
+herd._shared.update(retry=0)
+st = run()
+check(wait_for(lambda: herd.shared_status()["why"] == "no-avahi"), "without avahi-publish it says so and does nothing")
+st.set(); time.sleep(0.5)
+
 print(f"ALL {ok} HERD CHECKS PASSED")

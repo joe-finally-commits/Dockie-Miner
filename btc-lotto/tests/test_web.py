@@ -155,6 +155,22 @@ try:
     check("Unlock" in b, "log out ends the session")
     r, _ = req("GET", "/../../etc/passwd")
     check(r.status in (404, 400), "no file paths served")
+
+    # the shared address: anyone at home can see the "pick one" page, but nothing else happens there
+    r, b = req("GET", "/", host="btc-lotto.local")
+    check(r.status == 200 and "Your Dockies" in b and "Pick one" in b and 'name="pin"' not in b
+          and "<form" not in b and not r.getheader("Set-Cookie"), "btc-lotto.local shows the picker: no PIN box, no forms")
+    check(f'href="http://{me.lower()}.local/"' in b or 'href="http://127.0.0.1/"' in b, "...with a link to this Dockie's own page")
+    check(r.getheader("Content-Security-Policy") and "default-src 'none'" in r.getheader("Content-Security-Policy"),
+          "...with the same strict security headers")
+    r, b = req("GET", "/", host="BTC-LOTTO.local.:80")
+    check(r.status == 200 and "Pick one" in b, "...however the address is typed")
+    r, _ = req("GET", "/settings", host="btc-lotto.local", cookie=cookie)
+    check(r.status == 303 and r.getheader("Location") == "/", "settings can't be opened at the shared address")
+    r, _ = req("POST", "/login", {"pin": "24681357"}, host="btc-lotto.local")
+    check(r.status == 303 and not r.getheader("Set-Cookie"), "no logging in at the shared address (so no PIN guessing there either)")
+    r, _ = req("GET", "/", host="btc-lotto.local.evil.com")
+    check(r.status == 421, "look-alike names are still refused")
 finally:
     srv.terminate()
 
@@ -259,6 +275,38 @@ cfg_["herd"]["enabled"] = "no"; web.save_cfg(cfg_)
 check("The herd" not in web.status_page("x"), "turning the herd off hides it")
 cfg_["herd"]["enabled"] = "yes"; web.save_cfg(cfg_)
 check('name="herd"' in web.settings_page("x"), "settings has a switch for it")
+herd._peers.clear()
+
+# the shared address, in-process
+check(web.host_allowed("btc-lotto.local", "192.168.1.10") and web.host_allowed("btc-lotto.local:80", "192.168.1.10"),
+      "btc-lotto.local is accepted as a name")
+check(web.is_picker("btc-lotto.local") == (herd.my_host() != "btc-lotto"), "the picker shows there, unless this Pi IS btc-lotto")
+real_host = herd.my_host
+herd.my_host = lambda: "btc-lotto"
+check(not web.is_picker("btc-lotto.local"), "a Pi actually called btc-lotto shows its own normal page at its own name")
+herd.my_host = real_host
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "c" * 16, "name": "Loft", "v": "1.8", "host": "btc-lotto-pi3",
+                                     "rate": 2e6, "total": 4e11}).encode(), "192.168.1.52"))
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "e" * 16, "name": "Old", "v": "1.7",
+                                     "rate": 1e5, "total": 1e9}).encode(), "192.168.1.53"))
+pk = web.picker_page("192.168.1.60")
+check('href="http://btc-lotto-pi3.local/"' in pk and 'href="http://192.168.1.53/"' in pk,
+      "picker links by name when a Dockie gives one, by address for older ones")
+check(pk.count('<a class="pick') == 3 and "3 awake" in pk, "picker lists every Dockie, this one included")
+p_ = web.status_page("x")
+check('href="http://btc-lotto-pi3.local/"' in p_ and "btc-lotto.local</b> on any phone" in p_,
+      "the herd card links by name too, and mentions the shared address")
+sp = web.settings_page("x")
+check('name="shared"' in sp and "http://btc-lotto.local" in sp, "settings has a switch for the shared address")
+clean_, err_ = web.validate({"name": ["Dockie"], "address": [""], "pool1": ["public-pool.io:21496"], "pool2": [""],
+                             "worker": ["lotto"], "threads": ["1"], "temp_limit": ["75"], "model": ["none"], "extra": ["15"],
+                             "herd": ["yes"]})
+check(not err_ and clean_["shared"] == "no", "an unticked shared-address box saves as off")
+cfg_ = web.load_cfg(); cfg_["herd"]["shared"] = "no"; web.save_cfg(cfg_)
+check(not web.shared_on() and "Turned off" in web.settings_page("x"), "turned off, the page says so")
+cfg_["herd"]["shared"] = "yes"; cfg_["herd"]["enabled"] = "no"; web.save_cfg(cfg_)
+check(not web.shared_on(), "it needs the herd: with the herd off, the shared address is off too")
+cfg_["herd"]["enabled"] = "yes"; web.save_cfg(cfg_)
 herd._peers.clear()
 
 p_ = web.status_page("x")

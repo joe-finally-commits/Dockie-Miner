@@ -39,7 +39,9 @@ Clean any stringing out of the hinge holes with a 2 mm drill bit or a straighten
 1. Install **Raspberry Pi Imager** on your PC.
 2. Device: **Raspberry Pi Zero 2 W**. OS: **Raspberry Pi OS (other) → Raspberry Pi OS Lite (64-bit)**. Storage: your SD card.
 3. Click **Next → Edit settings**:
-   * Hostname: **btc-lotto** (this becomes the web address http://btc-lotto.local)
+   * Hostname: a name of its own, such as **btc-lotto-zero** (this becomes its own web address,
+     http://btc-lotto-zero.local). Don't use plain **btc-lotto**: that's the address all your
+     Dockies share, see "One address for all of them" below.
    * Username and password: your choice (write them down)
    * Wi-Fi: your network name and password, country **GB**
    * Services tab: **Enable SSH** (use password authentication)
@@ -55,8 +57,8 @@ Clean any stringing out of the hinge holes with a 2 mm drill bit or a straighten
 On your PC (PowerShell), with **btc-lotto.tgz** in Downloads (use the username you picked):
 ```
 cd $HOME\Downloads
-scp btc-lotto.tgz YOURUSER@btc-lotto.local:
-ssh YOURUSER@btc-lotto.local
+scp btc-lotto.tgz YOURUSER@btc-lotto-zero.local:
+ssh YOURUSER@btc-lotto-zero.local
 ```
 (First time it asks "continue connecting?": type **yes**. Then your password.)
 
@@ -71,7 +73,7 @@ It asks for your **Bitcoin receiving address** (press Enter to add it later on t
 
 ## 6. Set it up from your phone
 1. The screen shows **SET ME UP** or **SETTINGS** with the address and a **PIN**.
-2. On a phone or PC on the same Wi-Fi, open **http://btc-lotto.local**
+2. On a phone or PC on the same Wi-Fi, open **http://btc-lotto-zero.local** (the hostname you picked)
    (or the `http://192.168...` address shown under it).
 3. Type the PIN, fill in your Bitcoin **receiving** address (copy it from your wallet app), press **Save**.
 4. Within a minute Dockie starts mining and the face appears.
@@ -93,7 +95,7 @@ If the picture is upside down once it's in the case, tick **Turn the picture ups
 6. Put the roof back on (its rim drops inside the walls and keeps the pins in). Plug in the power.
 
 ## 8. Everyday
-* Status and settings: **http://btc-lotto.local** on your phone. The PIN shows on the screen only until
+* Status and settings: **http://btc-lotto.local** on your phone, then tap your Dockie. The PIN shows on the screen only until
   your Bitcoin address is saved. Forgotten it? On the Pi: `sudo cat /var/lib/btc-lotto-web/pin`
 * The home screen (face, speed, best, shares) updates itself every
   5 seconds. Every 15 minutes it peeks at today's odds, the Bitcoin network and the log book for a few
@@ -131,6 +133,21 @@ to your address by the solo pool). It's a lottery ticket that costs pennies, not
 
 They only talk on your home network, and only to say "here I am - this is my speed". One Dockie
 can never change another's settings. Turn it off under **Settings → More Dockies**.
+
+### One address for all of them
+Open **http://btc-lotto.local** on any phone or computer at home and you get a list of all your
+Dockies - tap one to open its own page (then type its PIN, once per phone). Whichever Dockie is
+switched on answers that address, so it keeps working when one is unplugged.
+
+If one of your Pis is itself called **btc-lotto** (the old advice), it keeps that address to
+itself. Give it its own name by running this on that Pi, then wait a minute:
+```
+sudo hostnamectl set-hostname btc-lotto-zero
+sudo sed -i 's/^127\.0\.1\.1.*/127.0.1.1\tbtc-lotto-zero/' /etc/hosts
+sudo reboot
+```
+After that its own page is **http://btc-lotto-zero.local**, and http://btc-lotto.local becomes
+the shared "pick one" page. Nothing else changes: settings, PIN, stats and wins all stay.
 
 ## Running without the screen
 Answer **n** to "Have you got the e-paper screen fitted?" during the install, or pick

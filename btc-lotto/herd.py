@@ -11,8 +11,19 @@ Every 10 seconds each Dockie shouts one small line on the local network (UDP bro
 
 Mining itself is unchanged: each Dockie still guesses on its own. Two Dockies simply means twice
 as many guesses a second, all paying into the same Bitcoin address.
+
+The shared address (http://btc-lotto.local): exactly one awake Dockie answers at that name and
+shows a "pick your Dockie" page. They agree who without any setup:
+  * whoever already holds it keeps it (no flip-flopping);
+  * if nobody holds it, the awake Dockie with the lowest id takes it, after listening for a bit;
+  * if two ever hold it at once (say the Wi-Fi split and rejoined), the higher id lets go;
+  * nobody takes it while a Dockie that is actually *called* btc-lotto has been heard from in the
+    last 15 minutes - that one answers by itself, and a second claim would knock it off its name.
+The name is published with avahi (avahi-publish), and only counted as held once avahi says it is
+established. If avahi is missing or the claim fails, the Dockie simply doesn't hold it and tries
+again in 5 minutes. Nothing here can be told what to do by another machine.
 """
-import ipaddress, json, os, secrets, socket, threading, time
+import ipaddress, json, os, re, secrets, select, shutil, socket, subprocess, threading, time
 
 PORT = 54545
 TARGETS = ["255.255.255.255"]      # the tests point this at 127.0.0.1
@@ -21,6 +32,10 @@ GONE = 90                          # not heard of for this long: shown as asleep
 FORGET = 15 * 60                   # not heard of for this long: dropped from the list
 MAX_PEERS = 16
 MAX_PACKET = 600
+GRACE = 25                         # listen this long after starting before claiming the shared name
+BACKOFF = 300                      # after a failed claim, wait this long before trying again
+PUBLISH = ["avahi-publish", "-a", "-R"]   # the tests swap in a stand-in
+LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 _lock = threading.Lock()
 _peers = {}                        # id -> dict
@@ -51,6 +66,12 @@ def my_id(state_dir):
     except OSError:
         pass
     return _me
+
+
+def my_host():
+    """This Pi's own name (the part before .local), if it's a sensible one."""
+    h = socket.gethostname().split(".")[0].strip().lower()
+    return h if LABEL.match(h) else ""
 
 
 def _num(v, cap=1e21):
@@ -102,7 +123,10 @@ def parse(data, ip):
         return None
     name = _clean(m.get("name"), " -_", 12) or "Dockie"
     ver = _clean(m.get("v"), ".", 8) or "?"
-    return {"id": pid, "ip": ip, "name": name or "Dockie", "v": ver,
+    host = m.get("host")
+    host = host.lower() if isinstance(host, str) and LABEL.match(host.lower()) else ""
+    return {"id": pid, "ip": ip, "name": name or "Dockie", "v": ver, "host": host,
+            "lead": m.get("lead") is True or m.get("lead") == 1, "can": m.get("can") is True or m.get("can") == 1,
             "rate": _num(m.get("rate")), "total": _num(m.get("total")), "best": _num(m.get("best")),
             "up": _num(m.get("up"), 1e10), "won": 1 if m.get("won") else 0, "seen": time.time()}
 
@@ -190,7 +214,9 @@ def _shout(stop, get_stats, get_name, version, snap_path):
                           "total": round(_num(st.get("lifetime_hashes"))),
                           "best": round(_num(st.get("best_difficulty")), 3),
                           "up": round(_num(st.get("uptime"), 1e10)),
-                          "won": 1 if st.get("block_found") else 0}).encode()
+                          "won": 1 if st.get("block_found") else 0,
+                          "host": my_host(), "lead": 1 if shared_status()["held"] else 0,
+                          "can": 1 if _shared["can"] else 0}).encode()
         for t in TARGETS:
             try:
                 s.sendto(msg, (t, PORT))
@@ -202,11 +228,144 @@ def _shout(stop, get_stats, get_name, version, snap_path):
     s.close()
 
 
-def start(get_stats, get_name, state_dir, version="?", snap_path=None):
-    """Begin shouting and listening. Returns the stop flag (set it to stop)."""
+# ---------------- the shared address ----------------
+_shared = {"name": None, "held": False, "can": False, "why": "off", "proc": None, "ip": None, "retry": 0.0}
+
+
+def decide(me, host, name, holding, others):
+    """Should this Dockie hold the shared name? Returns (yes/no, why). Pure, so it can be tested."""
+    if not name:
+        return False, "off"
+    if host == name:
+        return False, "native"                       # we ARE btc-lotto: answer as ourselves
+    if any(p.get("host") == name for p in others):
+        return False, "taken"                        # a Dockie called that is about: leave it be
+    awake = [p for p in others if not p.get("asleep")]
+    holders = [p for p in awake if p.get("lead")]
+    if holding:
+        if any(p["id"] < me for p in holders):
+            return False, "handover"                 # two of us: the lower id keeps it
+        return True, "holding"
+    if holders:
+        return False, "other"
+    lowest = min([p["id"] for p in awake if p.get("can")] + [me])
+    return (lowest == me), ("mine" if lowest == me else "other")
+
+
+def my_ip():
+    """The address other machines on the home network reach this Pi at."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.254.254.254", 1))             # nothing is sent: this just picks the route
+        ip = s.getsockname()[0]
+        return ip if _from_home_network(ip) and not ip.startswith("127.") else None
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def _release():
+    p = _shared["proc"]
+    if p:
+        try:
+            p.terminate()
+            p.wait(5)
+        except Exception:
+            try:
+                p.kill()
+            except Exception:
+                pass
+    with _lock:
+        _shared.update(proc=None, held=False, ip=None)
+
+
+def _claim(name, ip):
+    """Ask avahi to answer NAME.local with our address. Held only once avahi says it's established."""
+    try:
+        p = subprocess.Popen(PUBLISH + [name + ".local", ip], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    except OSError:
+        return False
+    with _lock:
+        _shared["proc"] = p
+    want = f"Established under name '{name}.local'"
+    end = time.time() + 8
+    while time.time() < end:
+        ready, _, _ = select.select([p.stderr], [], [], max(0.0, end - time.time()))
+        line = p.stderr.readline() if ready else ""
+        if want in line:
+            with _lock:
+                _shared.update(held=True, ip=ip)
+            return True
+        if not ready or not line or p.poll() is not None:
+            break
+    _release()
+    return False
+
+
+def _steward(stop, get_shared, started):
+    me, host = _me, my_host()
+    while not stop.wait(EVERY / 2):
+        name = None
+        try:
+            name = get_shared()
+        except Exception:
+            pass
+        name = name if isinstance(name, str) and LABEL.match(name) else None
+        have_tool = bool(shutil.which(PUBLISH[0]))
+        now = time.time()
+        with _lock:
+            _shared["name"] = name
+            _shared["can"] = bool(name) and have_tool and host != name and now >= _shared["retry"]
+            proc = _shared["proc"]
+        if proc and proc.poll() is not None:             # avahi-publish stopped by itself
+            _release()
+            with _lock:
+                _shared["retry"] = now + BACKOFF
+            continue
+        want, why = decide(me, host, name, _shared["held"], peers())
+        if name and not have_tool:
+            want, why = False, "no-avahi"
+        elif want and not _shared["held"] and (now - started < GRACE or now < _shared["retry"]):
+            want, why = False, "waiting"
+        if want:
+            ip = my_ip()
+            if _shared["held"] and ip == _shared["ip"]:
+                pass
+            else:
+                if _shared["held"]:
+                    _release()                           # our address changed: say the new one
+                if not ip or not _claim(name, ip):
+                    with _lock:
+                        _shared["retry"] = time.time() + BACKOFF
+                    why = "clash" if ip else "no-network"
+        elif _shared["held"] or _shared["proc"]:
+            _release()
+        with _lock:
+            _shared["why"] = "holding" if _shared["held"] else why
+    _release()
+
+
+def shared_status():
+    """For the web page: the shared name, whether we hold it, and which awake Dockie does."""
+    with _lock:
+        st = {k: _shared[k] for k in ("name", "held", "why")}
+    holder = None if st["held"] else next((p for p in peers() if p.get("lead") and not p["asleep"]), None)
+    st["holder"] = holder["name"] if holder else None
+    return st
+
+
+def start(get_stats, get_name, state_dir, version="?", snap_path=None, get_shared=None):
+    """Begin shouting and listening (and, given get_shared, looking after the shared address).
+    Returns the stop flag (set it to stop)."""
     my_id(state_dir)
     stop = threading.Event()
-    for fn in (lambda: _listen(stop), lambda: _shout(stop, get_stats, get_name, version, snap_path)):
+    jobs = [lambda: _listen(stop), lambda: _shout(stop, get_stats, get_name, version, snap_path)]
+    if get_shared:
+        started = time.time()
+        jobs.append(lambda: _steward(stop, get_shared, started))
+    for fn in jobs:
         t = threading.Thread(target=fn, daemon=True)
         t.start()
     return stop

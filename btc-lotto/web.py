@@ -3,7 +3,9 @@
 
 Safety design:
   * Only answers devices on your home network (private / link-local / Tailscale addresses).
-  * Only answers to its own names (blocks DNS-rebinding tricks from websites you visit).
+  * Only answers to its own names (blocks DNS-rebinding tricks from websites you visit), plus the
+    shared address all Dockies take turns answering at, which only ever shows the "pick your
+    Dockie" page: no login, no forms, nothing that changes anything.
   * Login with the PIN shown on the e-ink screen; 5 wrong tries = 10 minute lock.
   * Session cookie is random, HttpOnly, SameSite=Strict; every form carries a CSRF token.
   * Every setting is checked against a strict whitelist before it is saved; nothing is ever
@@ -190,16 +192,44 @@ def client_allowed(ip, nets=None):
     return any(a.version == n.version and a in n for n in (local_networks() if nets is None else nets))
 
 
-def host_allowed(host, local_ip):
-    if not host:
-        return False
-    h = host.strip().lower()
+def bare_host(host):
+    """The Host header without port, brackets, trailing dot or capitals."""
+    h = (host or "").strip().lower()
     if h.startswith("["):                                   # [ipv6]:port
         h = h[1:h.find("]")] if "]" in h else h
     elif h.count(":") == 1:
         h = h.split(":")[0]
+    return h.rstrip(".")
+
+
+def shared_name(c=None):
+    """The address all the Dockies share (btc-lotto, so http://btc-lotto.local)."""
+    try:
+        c = load_cfg() if c is None else c
+        n = c.get("herd", "shared_name", fallback="btc-lotto").strip().lower()
+    except Exception:
+        n = "btc-lotto"
+    return n if herd.LABEL.match(n) else "btc-lotto"
+
+
+def shared_on(c=None):
+    c = load_cfg() if c is None else c
+    return herd_on(c) and c.get("herd", "shared", fallback="yes").strip().lower() in ("yes", "true", "1", "on")
+
+
+def is_picker(host):
+    """Opened at the shared address, and this Pi isn't itself called that: show the picker."""
+    n = shared_name()
+    return bare_host(host) in (n, n + ".local") and herd.my_host() != n
+
+
+def host_allowed(host, local_ip):
+    if not host:
+        return False
+    h = bare_host(host)
     me = socket.gethostname().lower()
-    names = {me, me + ".local", "localhost", "127.0.0.1", "::1"}
+    sh = shared_name()
+    names = {me, me + ".local", sh, sh + ".local", "localhost", "127.0.0.1", "::1"}
     li = local_ip.split("%")[0].lower()
     if li.startswith("::ffff:"):
         li = li[7:]
@@ -259,6 +289,7 @@ def validate(form):
     out["extra"] = x
     out["auto_update"] = "yes" if f.get("auto_update") == "yes" else "no"
     out["herd"] = "yes" if f.get("herd") == "yes" else "no"
+    out["shared"] = "yes" if f.get("shared") == "yes" else "no"
     np = f.get("new_pin", "")
     if np and not (np.isdigit() and 6 <= len(np) <= 8):
         e.append("New PIN must be 6-8 digits.")
@@ -306,6 +337,16 @@ table.herd th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform
 table.herd td{padding:7px 0;border-top:1px solid var(--line)}
 table.herd td+td,table.herd th+th{text-align:right}
 table.herd tr.me td{font-weight:700}
+.picks{display:flex;flex-direction:column;gap:8px}
+a.pick{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none}
+a.pick:hover{border-color:var(--muted)}
+a.pick.off{opacity:.55}
+a.pick small{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:2px}
+.pn{flex:1;font-weight:700;font-size:17px;min-width:0;overflow-wrap:anywhere}
+.pn small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr{white-space:nowrap}
+.pr{text-align:right;font-weight:600}
+.go{font-size:22px;color:var(--muted)}
 .charts{display:grid;gap:16px}@media(min-width:560px){.charts{grid-template-columns:1fr 1fr}}
 .chart .ch{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--muted)}
 .chart .ch b{color:var(--ink);font-size:17px}
@@ -402,6 +443,76 @@ try:
 except OSError:
     VERSION = "?"
 UPDATE_STATUS = os.environ.get("BTC_LOTTO_UPDATE_STATUS", "/var/lib/btc-lotto-update/status.json")
+
+
+def link_for(p):
+    """Where to send someone who clicks another Dockie: its own name if it told us, else its address."""
+    if p.get("host"):
+        return f"http://{p['host']}.local/"
+    return f"http://{p['ip']}/"
+
+
+def picker_page(local_ip):
+    c = load_cfg()
+    st = read_stats(c) or {}
+    sh = shared_name(c)
+    mh = herd.my_host()
+    mine = {"name": c.get("display", "name", fallback="Dockie"), "host": mh, "ip": local_ip, "v": VERSION,
+            "rate": st.get("hashrate", 0), "total": st.get("lifetime_hashes", 0), "asleep": False}
+    others = herd.peers() if herd_on(c) else []
+    every = sorted([mine] + others, key=lambda p: (p["asleep"], p["name"].lower()))
+    awake = [p for p in every if not p["asleep"]]
+    rows = "".join(
+        f'<a class="pick{" off" if p["asleep"] else ""}" href="{html.escape(link_for(p), quote=True)}">'
+        f'<span class="pn">{html.escape(p["name"])}<small>{html.escape((p["host"] + ".local") if p.get("host") else p["ip"])}</small></span>'
+        f'<span class="pr">{"asleep" if p["asleep"] else html.escape(short(p["rate"], "H/s"))}'
+        f'<small>{"" if p["asleep"] else html.escape(words(p["total"], True)) + " guesses · "}v{html.escape(p["v"])}</small></span>'
+        f'<span class="go">›</span></a>' for p in every)
+    together = (f'<p class="muted" style="margin:14px 2px 0">{len(awake)} awake, guessing '
+                f'{html.escape(short(sum(_n(p["rate"]) for p in awake), "H/s"))} between them.</p>') if len(awake) > 1 else ""
+    body = f"""<div class="top"><div class="brand">Your Dockies</div></div>
+<div class="card"><h2>Pick one</h2>
+<div class="picks">{rows}</div>{together}
+<p class="hint">You're at <b>{html.escape(sh)}.local</b>, the address all your Dockies share - whichever
+one is switched on answers it. Each Dockie still has its own PIN; tick "Remember me" and you'll
+only type it once per phone or computer.</p></div>
+<footer>Dockie v{html.escape(VERSION)} · only reachable on your home network</footer>"""
+    return page("Your Dockies", body, refresh=30)
+
+
+def _n(v):
+    try:
+        f = float(v)
+        return f if f == f and f >= 0 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def shared_note(c):
+    """One line for the settings page about who answers at the shared address."""
+    sh = html.escape(shared_name(c)) + ".local"
+    if not herd_on(c):
+        return "Needs <b>Let my Dockies find each other</b> ticked."
+    if not shared_on(c):
+        return f"Turned off: this Dockie won't answer at {sh}."
+    st = herd.shared_status()
+    w = st["why"]
+    if w == "native":
+        return (f"This Pi is itself called {sh}, so that address always opens <b>this</b> Dockie. "
+                f"To share it between all of them, give this Pi its own name (see the guide).")
+    if st["held"]:
+        return f"Right now <b>this Dockie</b> answers at <a href=\"http://{sh}/\">{sh}</a>."
+    if st["holder"]:
+        return f"Right now <b>{html.escape(st['holder'])}</b> answers at <a href=\"http://{sh}/\">{sh}</a>."
+    if w == "taken":
+        return (f"Another Dockie is itself called {sh}, so it answers there. Give that Pi its own name "
+                f"to share the address between all of them (see the guide).")
+    if w == "no-avahi":
+        return "Waiting for a small helper program (avahi-utils), which the next update adds."
+    if w == "clash":
+        return (f"Something else on your network already answers to {sh}, so this Dockie is leaving it "
+                f"alone and tries again every 5 minutes.")
+    return "Sorting out which Dockie answers - give it a minute."
 
 
 def herd_on(c=None):
@@ -613,7 +724,7 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
     if hp:
         ht = herd.totals(st)
         rows = "".join(
-            f'<tr><td>{"💤 " if p["asleep"] else ""}<a href="http://{html.escape(p["ip"])}/">{html.escape(p["name"])}</a></td>'
+            f'<tr><td>{"💤 " if p["asleep"] else ""}<a href="{html.escape(link_for(p), quote=True)}">{html.escape(p["name"])}</a></td>'
             f'<td>{html.escape(short(p["rate"], "H/s") if not p["asleep"] else "asleep")}</td>'
             f'<td>{html.escape(words(p["total"], True))}</td><td>v{html.escape(p["v"])}</td></tr>' for p in hp)
         ho = odds(dict(st, hashrate=ht["rate"]))
@@ -626,7 +737,8 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 <tr class="me"><td>{n} (this one)</td><td>{html.escape(short(st.get("hashrate", 0), "H/s"))}</td>
 <td>{html.escape(words(st.get("lifetime_hashes", 0), True))}</td><td>v{html.escape(VERSION)}</td></tr>
 {rows}</table>
-<p class="hint">Found by themselves on your home network. Click a name to open that one's page.
+<p class="hint">Found by themselves on your home network. Click a name to open that one's page,
+or open <b>{html.escape(shared_name(c))}.local</b> on any phone or computer to pick from all of them.
 Each Dockie guesses on its own, so two of them means twice as many guesses - and they all pay into
 the same Bitcoin address.</p></div>"""
     else:
@@ -695,7 +807,8 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
         "temp_limit": m.get("temp_limit", "75"), "model": dsp.get("model", "epd2in13_V4"),
         "rotate": dsp.get("rotate", "no"), "extra": dsp.get("extra_screens", "15"),
         "auto_update": c.get("update", "auto", fallback="yes"),
-        "herd": c.get("herd", "enabled", fallback="yes")}
+        "herd": c.get("herd", "enabled", fallback="yes"),
+        "shared": c.get("herd", "shared", fallback="yes")}
     e = lambda k: html.escape(str(v.get(k, "")), quote=True)
     sel = lambda opts, cur: "".join(f'<option value="{html.escape(k)}"{" selected" if k == cur else ""}>{html.escape(t)}</option>'
                                     for k, t in opts.items())
@@ -739,7 +852,10 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
 <label class="check"><input type="checkbox" name="herd" value="yes"{" checked" if v.get("herd", "yes") == "yes" else ""}>Let my Dockies find each other</label>
 <p class="hint">Dockies on this home network say hello to each other every few seconds, and this page
 adds up their speed. Nothing leaves your home network, and one Dockie can't change another.
-To add one: set up another Pi the same way and give it the same Bitcoin address.</p></div>
+To add one: set up another Pi the same way and give it the same Bitcoin address.</p>
+<label class="check"><input type="checkbox" name="shared" value="yes"{" checked" if v.get("shared", "yes") == "yes" else ""}>Answer at the shared address, http://{html.escape(shared_name(c))}.local</label>
+<p class="hint">One address for all your Dockies: whichever is switched on answers it and lets you
+pick. {shared_note(c)}</p></div>
 
 <div class="card"><h2>Updates</h2>
 <label class="check"><input type="checkbox" name="auto_update" value="yes"{" checked" if v.get("auto_update", "yes") == "yes" else ""}>Install updates automatically (overnight)</label>
@@ -818,9 +934,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def picker(self):
+        return is_picker(self.headers.get("Host", ""))
+
     def do_GET(self):
         if not self.guard():
             return
+        if self.picker():                        # the shared address: only the "pick one" page
+            if self.path.split("?")[0] != "/":
+                return self.send(303, "", {"Location": "/"})
+            li = self.connection.getsockname()[0].split("%")[0]
+            return self.send(200, picker_page(li[7:] if li.startswith("::ffff:") else li))
         if self.path.split("?")[0] not in ("/", "/settings"):
             return self.send(404, page("Not found", "<h1>Not found</h1><p><a href='/'>Settings</a></p>"))
         tok, s = self.session()
@@ -834,6 +958,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.guard():
             return
+        if self.picker():                        # no logging in or saving at the shared address
+            return self.send(303, "", {"Location": "/"})
         path = self.path
         f = self.form()
         if f is None:
@@ -909,7 +1035,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not c.has_section("herd"):
                 c.add_section("herd")
             c["herd"]["enabled"] = clean["herd"]
+            c["herd"]["shared"] = clean["shared"]
             save_cfg(c)
+            start_herd()
             if clean["new_pin"]:
                 set_pin(clean["new_pin"])
                 with lock:                       # new PIN logs everyone else out
@@ -933,13 +1061,23 @@ class Server(http.server.ThreadingHTTPServer):
         super().server_bind()
 
 
+_herd_started = []
+
+
+def start_herd():
+    """Say hello to the other Dockies on this home network (once, and only if it's switched on)."""
+    if _herd_started or not herd_on():
+        return
+    _herd_started.append(herd.start(lambda: read_stats(load_cfg()) or {},
+                                    lambda: load_cfg().get("display", "name", fallback="Dockie"),
+                                    WEB_DIR, VERSION, os.path.join(WEB_DIR, "herd.json"),
+                                    get_shared=lambda: shared_name() if shared_on() else None))
+
+
 def main():
     get_pin()
     load_sessions()
-    if herd_on():                    # say hello to the other Dockies on this home network
-        herd.start(lambda: read_stats(load_cfg()) or {},
-                   lambda: load_cfg().get("display", "name", fallback="Dockie"),
-                   WEB_DIR, VERSION, os.path.join(WEB_DIR, "herd.json"))
+    start_herd()
     try:
         srv = Server(("::", PORT), Handler)
     except OSError:

@@ -44,6 +44,31 @@ Give each one a different name on its settings page. Switch it off with **Settin
 Solo mining doesn't pool work - each Dockie guesses on its own - so two Dockies simply means twice
 as many guesses a second, both paying into the same address.
 
+## One address for all of them: http://btc-lotto.local
+Every Dockie also answers, when it's its turn, at **http://btc-lotto.local** - a "pick your
+Dockie" page listing them all (awake or asleep, speed, version) with a tap through to each one's
+own page. Whichever Dockie is switched on answers it, so the address keeps working when one is
+unplugged.
+
+* **Who answers:** the one already answering keeps it; if none is, the awake Dockie with the
+  lowest id takes it after listening for 25 seconds; if two ever answer at once, the higher id
+  lets go. A hand-over after unplugging takes about a minute and a half.
+* **Safe by design:** at the shared address there's only the picker - no PIN box, no forms,
+  nothing that changes anything. Logging in and settings happen on each Dockie's own address,
+  and each Dockie keeps its own PIN.
+* **Needs:** `avahi-utils` (the installer adds it; if apt is busy it's tried again at the next
+  update and the rest of Dockie carries on). Switch it off under **Settings → More Dockies**.
+* **Don't call a Pi `btc-lotto` itself.** A Pi with that hostname answers there by itself, so the
+  others leave the name alone while they've heard from it in the last 15 minutes. To share the
+  address, give that Pi its own name (run on it, then wait a minute):
+```
+sudo hostnamectl set-hostname btc-lotto-zero
+sudo sed -i 's/^127\.0\.1\.1.*/127.0.1.1\tbtc-lotto-zero/' /etc/hosts
+sudo reboot
+```
+  Its own page then moves to http://btc-lotto-zero.local (SSH too:
+  `ssh YOURUSER@btc-lotto-zero.local`). Settings, PIN, stats and wins all stay as they are.
+
 ## No screen?
 Dockie runs perfectly well without the e-paper HAT - the web page becomes the display.
 

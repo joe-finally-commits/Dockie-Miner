@@ -24,6 +24,12 @@ else
   done
 fi
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true    # makes http://<name>.local work
+# avahi-utils lets the Dockies share one address (http://btc-lotto.local). It's a nice-to-have:
+# if apt is busy or offline it's simply tried again at the next update, and nothing else waits on it
+if ! command -v avahi-publish >/dev/null 2>&1; then
+  apt-get install -y -qq avahi-utils >/dev/null 2>&1 \
+    || echo "    (couldn't add avahi-utils just now - the shared address turns on after the next update)"
+fi
 
 # a screen is optional: without one, Dockie runs on the web page alone
 SCREEN=yes
@@ -262,6 +268,7 @@ else
   echo "(it's also kept in /var/lib/btc-lotto-web/pin):"
 fi
 echo "    http://$(hostname).local     (or http://$(hostname -I | awk '{print $1}'))"
+echo "    All your Dockies, whichever is switched on:  http://btc-lotto.local"
 echo "    PIN: $(cat /var/lib/btc-lotto-web/pin 2>/dev/null || echo 'see the screen')"
 echo "Logs:  journalctl -u btc-lotto-miner -f     (Ctrl+C to stop)"
 echo "Everything starts by itself after a power cut or reboot - no need to log in again."
