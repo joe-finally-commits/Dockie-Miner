@@ -113,7 +113,7 @@ socket and the next container sits on it. Because all the cases share the grid, 
 ## The mini container (84 x 48 x 48 mm)
 `mini-container.scad` - a much smaller case for the Pi Zero 2 W and the 2.13" e-Paper HAT, made
 possible by joining the two with the HAT's **8-wire cable** instead of plugging the HAT onto the Pi.
-The screen sticks to the front wall; the Pi lies flat on the floor behind it, so the power plug
+The screen slides into the front wall; the Pi lies flat on the floor behind it, so the power plug
 goes straight in through a window in the back. A 30 mm fan mounts on the back wall above the plugs.
 
 ![Mini, front](preview-mini-front.png)
@@ -121,8 +121,9 @@ goes straight in through a window in the back. A 30 mm fan mounts on the back wa
 ![Mini, inside](preview-mini-inside.png)
 
 - **Logo:** the coin and "BTC LOTTO" are cut through the roof as the vent (`-D logo=0` gives plain slots).
-- **Screen:** stuck in, not screwed - double-sided tape or a few dabs of glue round the window. Two
-  small shelves on the inside of the front wall hold the HAT's board at the right height while you press it on.
+- **Screen:** slides in from the top. An upright channel at each end of the front wall grips the
+  ends of the HAT's board, and it comes to rest on the foot of the channels, lined up with the window.
+  No screws or glue. The roof stops it lifting out. (`slide_c` in the file if it's tight or loose.)
 - **Pi:** screws to four posts on the floor.
 
 Print `mini-body.stl`, `mini-roof.stl` (top face down), `mini-door_left.stl`, `mini-door_right.stl`.

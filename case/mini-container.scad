@@ -49,8 +49,9 @@ hx0 = (L - hat[0]) / 2;      // HAT left edge
 hz0 = 9;                     // HAT bottom edge
 hat_holes = [[3.5, 3.5], [61.5, 3.5], [3.5, 27], [61.5, 27]];
 post_len = 1.8;              // the glass panel's thickness: the HAT's board ends up this far off the wall
-shelf_d = 3.6;               // how far the resting shelves stick out (under the glass and the board)
-shelf_c = 0.3;               // slack under the board
+slide_gap = 0.4;             // extra air in front of the glass so it slides without scraping
+slide_c = 0.3;               // slack round the board in its channels
+grip = 2;                    // how far the channels reach over the board's ends
 win = [50, 25];              // screen window (active area is 48.6 x 23.7)
 win_dx = 0; win_dz = 0;      // nudge the window if your panel sits off-centre
 win_r = 1.5;                 // window corner radius
@@ -239,11 +240,23 @@ module inside_parts() {        // added after the hollowing, so nothing cuts the
     cylinder(d = 7, h = stand);
     translate([0, 0, -0.5]) cylinder(d = 2.3, h = stand + 1);     // M2.5 self-tapping
   }
-  // the screen is stuck in (double-sided tape or a dab of glue round the window): two little
-  // shelves hold its board at the right height while you press it on. Sloped underneath, so no supports.
-  for (x = [hx0 + 8, hx0 + hat[0] - 8 - 6]) translate([x, rec + wall - 0.01, hz0 - shelf_c]) hull() {
-    translate([0, 0, -1.2]) cube([6, shelf_d, 1.2]);
-    translate([0, 0, -1.2 - shelf_d]) cube([6, 0.01, 0.1]);
+  // the screen slides in from the top: an upright channel at each end grips the edges of its board,
+  // and the board comes to rest on the solid foot of each channel. Everything stands on the floor,
+  // so it prints without supports.
+  y0 = rec + wall - 0.01;
+  y_front = y0 + post_len + slide_gap;            // front face of the board
+  y_back  = y_front + 1.6 + slide_c;              // back face of the board (+ slack)
+  for (side = [0, 1]) {
+    xe = side ? hx0 + hat[0] + slide_c : hx0 - slide_c;      // the board's edge (+ slack)
+    d = side ? -1 : 1;                                        // direction toward the middle of the board
+    // foot: solid up to the bottom edge of the board
+    translate([min(xe - d*1.6, xe + d*grip), y0, floor_t - 0.01]) cube([1.6 + grip, y_back + 1.4 - y0, hz0 - floor_t]);
+    translate([0, 0, hz0 - 0.01]) {
+      h = hat[1] - 1;
+      translate([min(xe - d*1.6, xe), y0, 0]) cube([1.6, y_back + 1.4 - y0, h]);                 // side
+      translate([min(xe, xe + d*grip), y0, 0]) cube([grip, y_front - y0, h]);                    // in front of the board
+      translate([min(xe, xe + d*grip), y_back, 0]) cube([grip, 1.4, h]);                         // behind the board
+    }
   }
 }
 
