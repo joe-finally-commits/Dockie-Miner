@@ -77,7 +77,7 @@ sudo reboot
   Its own page then moves to http://btc-lotto-zero.local (SSH too:
   `ssh YOURUSER@btc-lotto-zero.local`). Settings, PIN, stats and wins all stay as they are.
 
-## Update all, win alert and the guide (v2.0 - v2.2)
+## Update all, win alert and the guide (v2.0 - v2.3)
 - **Update all.** When a newer version is out, the dashboard and each status page show which Dockies
   are behind and an **Update all** button. It asks for one PIN, then that Dockie updates itself and
   asks the others on the home network to do the same. A Dockie only listens to a request from a
@@ -85,7 +85,9 @@ sudo reboot
   can do is start the normal update (the official release, with automatic roll-back).
 - **Check for updates on the home page (v2.2).** When nothing is known to be behind, the dashboard
   and each status page show the versions and a **Check for updates** button: every Dockie looks for
-  a newer official version and installs it if there is one. On the shared address it asks for a PIN first.
+  a newer official version and installs it if there is one. From v2.3 the button on the shared address
+  needs no PIN: it is the one thing that page can do, it can only start the normal update, and at most
+  once every ten minutes.
 - **Win alert.** Off by default. **Settings → Win alert** gives you a random secret channel name:
   install the free [ntfy](https://ntfy.sh) app, subscribe to that name, tick the box and save. If a
   Dockie ever wins, your phone gets "Dockie WON a Bitcoin block!". The message never contains your

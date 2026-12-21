@@ -159,7 +159,17 @@ try:
     # the shared address: anyone at home can see the "pick one" page, but nothing else happens there
     r, b = req("GET", "/", host="btc-lotto.local")
     check(r.status == 200 and "Your Dockies" in b and "Pick one" in b and 'name="pin"' not in b
-          and "<form" not in b and not r.getheader("Set-Cookie"), "btc-lotto.local shows the picker: no PIN box, no forms")
+          and b.count("<form") == b.count('action="/check"') == 1 and not r.getheader("Set-Cookie"),
+          "btc-lotto.local shows the picker: no PIN box, and one button only (check for updates)")
+    un_ = os.path.join(d, "web", "update-now")
+    if os.path.exists(un_): os.remove(un_)          # left by an earlier check in this file
+    r2, _ = req("POST", "/check", urlencode({"t": "0" * 32}), host="btc-lotto.local")
+    check(r2.status == 303 and not os.path.exists(un_), "pressing that button from another website (no valid token) does nothing")
+    r2, _ = req("POST", "/save", urlencode({"t": re.search(r'name="t" value="([0-9a-f]{32})"', b).group(1), "name": "Hacked"}), host="btc-lotto.local")
+    check(r2.status == 303 and not os.path.exists(un_) and "Hacked" not in open(conf).read(), "...and nothing else can be posted to the shared address")
+    r2, _ = req("POST", "/check", urlencode({"t": re.search(r'name="t" value="([0-9a-f]{32})"', b).group(1)}), host="btc-lotto.local")
+    check(r2.status == 303 and os.path.exists(un_), "the real button starts the update check without a PIN")
+    os.remove(un_)
     check(f'href="http://{me.lower()}.local/"' in b or 'href="http://127.0.0.1/"' in b, "...with a link to this Dockie's own page")
     check(r.getheader("Content-Security-Policy") and "default-src 'none'" in r.getheader("Content-Security-Policy"),
           "...with the same strict security headers")
@@ -302,7 +312,7 @@ pk = web.picker_page("192.168.1.60")
 check("66 °C" in pk and "3 of 4" in pk and "Mining" in pk and "warm" in pk,
       "the dashboard shows each Dockie's temperature, cores and state")
 check(pk.count('class="spark"') >= 1 and 'class="meter"' in pk, "...with a speed trend and meters")
-check("Manage Shed" in pk and 'href="http://btc-lotto-shed.local/"' in pk and "<form" not in pk and "<input" not in pk,
+check("Manage Shed" in pk and 'href="http://btc-lotto-shed.local/"' in pk and pk.count("<form") == pk.count('action="/check"') and 'name="pin"' not in pk,
       "Manage opens that Dockie's own page (its own PIN); nothing can be changed from the dashboard")
 check(pk.count('<a class="pick') == 4 and "4 awake" in pk, "every Dockie gets a card")
 check('class="enter"' in pk and 'content="30;url=/?live=1"' in pk, "it plays its entrance once and refreshes quietly")
@@ -385,8 +395,8 @@ web.alert_set(tp_, False)
 herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "9" * 16, "name": "Newer", "v": "99.1", "rate": 1e6,
                                      "total": 1e9}).encode(), "192.168.1.58"))
 pk = web.picker_page("192.168.1.60")
-check("Update available: v99.1" in pk and "/update-all" in pk and "<form" not in pk,
-      "the dashboard offers Update all when a Dockie is behind - as a link, still no forms")
+check("Update available: v99.1" in pk and "Update all" in pk and pk.count("<form") == 1 and 'action="/check"' in pk,
+      "the dashboard offers Update all when a Dockie is behind - its one and only button")
 ua = web.update_all_page("tok")
 check('action="/update-all"' in ua and 'value="tok"' in ua, "the Update all page asks to confirm, with a CSRF token")
 check('name="next" value="update-all"' in web.login_page(nxt="update-all") and 'name="next"' not in web.login_page(nxt="http://evil"),
@@ -407,8 +417,20 @@ herd._peers.pop("9" * 16, None)
 keep_peers = dict(herd._peers); herd._peers.clear()
 herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "9" * 16, "name": "Same", "v": web.VERSION}).encode(), "192.168.1.58"))
 pk = web.picker_page("192.168.1.60")
-check("Check for updates" in pk and "/update-all" in pk and "<form" not in pk and "<input" not in pk,
-      "with nothing behind, the dashboard has a Check for updates button (a link to a PIN page, still no forms)")
+check("Check for updates" in pk and pk.count("<form") == 1 and 'action="/check"' in pk and pk.count("<input") == 1 and 'name="pin"' not in pk,
+      "with nothing behind, the dashboard has a Check for updates button - no PIN, and nothing else to press")
+upn_ = os.path.join(web.WEB_DIR, "update-now")
+try: os.remove(upn_)
+except OSError: pass
+herd._ask.update(at=0.0)
+real_ask = herd.ask_update; asked_ = []
+herd.ask_update = lambda name="x": (asked_.append(name), herd._ask.update(at=time.time(), by=name))
+check(web.check_all() and os.path.exists(upn_) and len(asked_) == 1, "pressing it starts the update check here and asks the other Dockies")
+os.remove(upn_)
+check(not web.check_all() and not os.path.exists(upn_) and len(asked_) == 1, "...at most once every ten minutes")
+check("Checking for updates" in web.picker_page("192.168.1.60"), "...and the dashboard says it is checking")
+check(web.check_token() == web.check_token() and len(web.check_token()) == 32 and web.check_token() != web.check_token(5), "the button carries a token that changes, so another website can't press it")
+herd.ask_update = real_ask; herd._ask.update(at=0.0)
 p_ = web.status_page("tok")
 check("Check for updates" in p_ and 'action="/update-all"' in p_, "each Dockie's own home page has the button too")
 ua = web.update_all_page("tok")

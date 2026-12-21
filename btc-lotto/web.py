@@ -884,6 +884,37 @@ def fleet_banner(c, action):
             f'<ul class="ul">{rows}</ul>{action}</div>')
 
 
+# The shared address has exactly one button: "check for updates / update all". It needs no PIN
+# because all it can do is start the normal update (the official release, at most every ten
+# minutes). The token stops another website pressing it for you.
+_page_key = secrets.token_bytes(32)
+
+
+def check_token(off=0):
+    return hmac.new(_page_key, str(int(time.time() // 3600) - off).encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def check_form(label, cls="alt ua"):
+    return (f'<form method="post" action="/check"><input type="hidden" name="t" value="{check_token()}">'
+            f'<button class="{cls}">{label}</button></form>')
+
+
+def check_all():
+    """Start the update check on this Dockie and ask the others to. False if one ran in the last ten minutes."""
+    at, _ = herd.update_asked()
+    if time.time() - at < herd.ASK_EVERY:
+        return False
+    os.makedirs(WEB_DIR, exist_ok=True)
+    with open(os.path.join(WEB_DIR, "update-now"), "w") as fh:
+        fh.write(str(int(time.time())))
+    name = load_cfg().get("display", "name", fallback="Dockie")
+    if herd_on():
+        herd.ask_update(name)
+    else:
+        herd._ask.update(at=time.time(), by=name)
+    return True
+
+
 def check_strip(c, action):
     """The quiet strip shown when nothing is known to be behind: versions at a glance, and a
     'Check for updates' button (a link on the shared page, a form once logged in)."""
@@ -1006,7 +1037,7 @@ def picker_page(local_ip, live=False):
     share_html = (f'<div class="sr"><div class="lab">Who is pulling what</div><div class="share" role="img" '
                   f'aria-label="Each Dockie\'s share of the speed">{share}</div></div>') if len(pulling) > 1 else ""
     body = f"""{top("Your Dockies", None, f'<span class="chip good"><span class="dot good pulse"></span>{len(awake)} awake</span>')}
-{fleet_banner(c, f'<a class="btn ua" href="{html.escape(my_link(local_ip), quote=True)}/update-all">{LOCK}Update all</a><p>Asks for one PIN, then every Dockie installs the update. They keep mining while it happens.</p>')}{check_strip(c, f'<a class="btn alt ua" href="{html.escape(my_link(local_ip), quote=True)}/update-all">{LOCK}Check for updates</a>')}
+{fleet_banner(c, check_form("Update all", "ua") + '<p>Every Dockie installs the update. They keep mining while it happens.</p>')}{check_strip(c, check_form("Check for updates"))}
 <div class="slab"><div class="sg"><div><div class="lab"><span class="dot {"good pulse" if mining else "off"}"></span>All of them together</div>
 <div class="fig">{html.escape(num)}<span class="u">{html.escape(unit)}</span></div>
 <div class="sub">{html.escape(words(rate))} guesses a second, all paying into your Bitcoin address</div></div>
@@ -1635,7 +1666,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.guard():
             return
-        if self.picker():                        # no logging in or saving at the shared address
+        if self.picker():                        # no logging in or saving at the shared address...
+            f = self.form() if self.path == "/check" else None    # ...just the one update button
+            t = ((f or {}).get("t") or [""])[0].encode()
+            if f and any(hmac.compare_digest(t, check_token(k).encode()) for k in (0, 1)):
+                check_all()
             return self.send(303, "", {"Location": "/"})
         path = self.path
         f = self.form()
