@@ -127,6 +127,7 @@ face = rec - 0.8;            // outside face of the ribs, where the panels sit f
 // into a socket and the next container sits on it (see stack-cone.scad). Because every container
 // uses the same grid, they stack straight, staggered like bricks, crosswise, or mixed sizes.
 stack = 1;                   // 0 = plain roof and floor, as before
+roof_stack = 0;              // 1 = stacking sockets on the roof too (off: a plain roof; the floor ones are out of sight)
 sp = 12;                     // grid pitch
 sock_d = 4.5;                // socket width at the mouth
 sock_h = 1.7;                // socket depth
@@ -134,9 +135,9 @@ function stack_xs() = let(n = floor((L - 16) / sp), x0 = (L - n*sp) / 2) [for (i
 module socket() { translate([0, 0, -0.01]) cylinder(d1 = sock_d, d2 = sock_d - 0.8, h = sock_h, $fn = 24); }
 function stack_ys() = [6, W - 6];
 module floor_sockets() { if (stack) for (x = stack_xs(), y = stack_ys()) translate([x, y, 0]) socket(); }
-module roof_sockets()  { if (stack) for (x = stack_xs(), y = stack_ys()) translate([x, y, 0]) socket(); }
+module roof_sockets()  { if (stack && roof_stack) for (x = stack_xs(), y = stack_ys()) translate([x, y, 0]) socket(); }
 module roof_bosses(lip_in) {
-  if (stack) intersection() {
+  if (stack && roof_stack) intersection() {
     for (x = stack_xs(), y = stack_ys()) translate([x, y, RT - 0.01]) cylinder(d = 8, h = 1.5, $fn = 24);
     translate([lip_in, lip_in, 0]) cube([L - door_t - endf - lip_in - 0.3 - lip_in + rec + wall, W - 2*lip_in, 10]);
   }
