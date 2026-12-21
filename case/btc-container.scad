@@ -57,8 +57,11 @@ fan_gap = 1;                 // gap between the plate and the fan
 br_t = 2;                    // bracket plate thickness
 br_y = sled_y + sled_t + fan_gap + fan_depth;  // front face of the bracket plate
 logo = 1;                    // 1 = "BTC LOTTO" cut through the front as a vent (high-cube only)
-logo_x = bx0 + board[0]/2;   // logo centre: under the screen
-logo_z = floor_t + 13.5;
+logo_side = 1;               // 1 = upright, to the left of the screen; 0 = lying flat under the screen
+win_x0 = bx0 + board[0]/2 - win[0]/2;          // left edge of the screen window
+logo_x = logo_side ? (post + win_x0 - 1.5)/2 : bx0 + board[0]/2;
+logo_z = logo_side ? (rail_b + Ht - rail_t)/2 : floor_t + 13.5;
+logo_s = logo_side ? 0.9 : 1;
 br_z = bz0 + board[1]/2;     // fan centre height = middle of the Pi
 // Pi Zero ports on the bottom edge, from the SD end: mini-HDMI 12.4, USB 41.4, PWR 54
 
@@ -118,7 +121,8 @@ module body_shell() {
       translate([L - door_t - endf, 0, 0]) cube([endf + door_t, W, rail_b]);
       translate([L - door_t - endf, 0, Hb - rail_t - 1]) cube([endf + door_t, W, rail_t + 1 + extra_h]);   // header (taller on high-cube)
       // a flat plaque under the screen for the logo (flush with the tops of the ribs)
-      if (tall && logo) translate([logo_x - 30, rec - 0.8, logo_z - 11.5]) cube([60, 1, bz0 + board[1]/2 - win[1]/2 - 1 - (logo_z - 11.5)]);
+      if (tall && logo && !logo_side) translate([logo_x - 30, rec - 0.8, logo_z - 11.5]) cube([60, 1, bz0 + board[1]/2 - win[1]/2 - 1 - (logo_z - 11.5)]);
+      if (tall && logo && logo_side) translate([logo_x - 11, rec - 0.8, rail_b + 1]) cube([22, 1, Ht - rail_t - rail_b - 2]);
       // corrugation
       ribs_x(post, L - post, rail_b, Ht - rail_t, rec, -1);
       ribs_x(post, L - post, rail_b, Ht - rail_t, W - rec, +1);
@@ -144,7 +148,8 @@ module body_shell() {
         linear_extrude(2.5, scale = [(win[0] + 3)/win[0], (win[1] + 3)/win[1]]) square(win, center = true);
     }
     // the logo vent, cut through the plaque under the screen
-    if (tall && logo) translate([logo_x, rec + wall + 1, logo_z]) rotate([90, 0, 0]) linear_extrude(wall + rec + 3) logo_2d();
+    if (tall && logo) translate([logo_x, rec + wall + 1, logo_z]) rotate([90, 0, 0]) linear_extrude(wall + rec + 3)
+      rotate(logo_side ? 90 : 0) scale(logo_s) translate([0.4, 0]) logo_2d(logo_side ? -90 : 0);
     // screw holes in the standoffs (M2.5 self-tapping)
     // high-cube: a second way out for the power cable, low in the closed end
     if (tall) translate([-1, W/2 - 3.5, floor_t]) cube([rec + wall + 2, 7, 5]);
@@ -268,20 +273,27 @@ module sled() {   // modelled in place; printed lying flat (part="sled")
 
 // "BTC LOTTO" and a coin, cut right through the front wall as a vent. Thin upright bars are left
 // across the letters so the middles of the B and the Os stay attached (like a stencil).
-module logo_2d() {
+module coin_b(f) {      // the Bitcoin B with its two strokes, and a bridge to hold its middles
+  difference() {
+    union() {
+      translate([0.3, 0]) text("B", size = 8.4, font = f, halign = "center", valign = "center");
+      for (dx = [-1.3, 1.1], dy = [-5.7, 4.1]) translate([dx - 0.6, dy]) square([1.2, 1.8]);
+    }
+    translate([0.6 - 0.5, -5]) square([1.0, 10]);
+  }
+}
+module logo_2d(turn = 0) {   // turn = degrees to turn the coin's B back upright when the logo is rotated
   cx = -17;                                  // coin centre
   f = "DejaVu Sans:style=Bold";
+  translate([cx, 0]) rotate(turn) coin_b(f);
   difference() {
     union() {
       translate([cx, 0]) difference() { circle(d = 17.5); circle(d = 14.2); }      // the coin's rim
-      translate([cx + 0.3, 0]) text("B", size = 8.4, font = f, halign = "center", valign = "center");
-      for (dx = [-1.3, 1.1], dy = [-5.7, 4.1]) translate([cx + dx - 0.6, dy]) square([1.2, 1.8]);   // the Bitcoin B's two strokes
       translate([-6, 1.0]) text("BTC", size = 6.6, font = f, spacing = 1.08);
       translate([-6, -7.6]) text("LOTTO", size = 6.6, font = f, spacing = 1.08);
     }
     // stencil bridges: four across the rim, and one upright through each letter with a middle
     for (a = [45, 135, 225, 315]) translate([cx, 0]) rotate(a) translate([7.9, 0]) square([2.4, 1.3], center = true);
-    translate([cx + 0.6 - 0.5, -5]) square([1.0, 10]);
     translate([-2.9 - 0.5, 0.5]) square([1.0, 8]);                                   // B of BTC
     for (x = [4.55, 22.4]) translate([x - 0.5, -8.2]) square([1.0, 8]);              // the two Os
   }

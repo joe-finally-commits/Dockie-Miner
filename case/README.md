@@ -41,10 +41,9 @@ unchanged, so only the body needs reprinting.
   (M2.5 screws through the HAT, the 11 mm standoffs and the Pi into the sled's 4 posts), screen
   facing away from the sled. Then slide the sled down the two channels in the middle of the box:
   the screen ends up right behind the window. The roof's rim stops it lifting out.
-* **Logo vent:** "BTC LOTTO" and a coin are cut through the front under the screen, letting air in
-  low down. (`-D logo=0` leaves the front plain.)
-* **Power:** the cable runs along the floor and out under the doors (as before) **or** through a
-  new low slot in the closed end.
+* **Logo vent:** a coin and "BTC LOTTO" are cut through the front, upright to the left of the
+  screen, letting air in. (`-D logo_side=0` lays it flat under the screen instead; `-D logo=0`
+  leaves the front plain.)
 * **Fan (body-tall-fan30):** a 30 mm fan sits on a bracket just behind the sled. Screw it on the
   Pi side of the bracket, sticker facing the Pi; it blows through the round hole in the sled onto
   the back of the Pi. Its cable passes through the arch at the bottom of the sled.
