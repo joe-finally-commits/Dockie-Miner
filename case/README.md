@@ -138,6 +138,8 @@ Wiring (go by the names printed beside the white socket on the HAT - wire colour
 | DIN | 19 (GPIO 10) | | RST | 11 (GPIO 17) |
 | CLK | 23 (GPIO 11) | | BUSY | 18 (GPIO 24) |
 
+![Screen cable to Pi Zero 2 W wiring](zero-screen-wiring.png)
+
 No software change is needed - these are the same pins the HAT uses when plugged on.
 Not test-printed yet; the tightest spot is the plug ends of the wires standing on the Pi's pins
 under the screen's own header, so fold the wires back toward the fan.
