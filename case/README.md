@@ -147,5 +147,10 @@ Wiring (go by the names printed beside the white socket on the HAT - wire colour
 ![Screen cable to Pi Zero 2 W wiring](zero-screen-wiring.png)
 
 No software change is needed - these are the same pins the HAT uses when plugged on.
+
+**Fan off the same pins (5V fans only):** red to pin 4 (5V), black to pin 6, and move the screen's
+GND wire from pin 6 to pin 9 (also ground). The fan runs whenever the Pi is on.
+
+![Screen cable and fan wiring](zero-screen-fan-wiring.png)
 Not test-printed yet; the tightest spot is the plug ends of the wires standing on the Pi's pins
 under the screen's own header, so fold the wires back toward the fan.
