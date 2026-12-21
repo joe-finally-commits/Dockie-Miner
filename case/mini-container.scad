@@ -48,16 +48,18 @@ hat = [65, 30.5];
 hx0 = (L - hat[0]) / 2;      // HAT left edge
 hz0 = 9;                     // HAT bottom edge
 hat_holes = [[3.5, 3.5], [61.5, 3.5], [3.5, 27], [61.5, 27]];
-post_len = 1.8;              // standoff from the wall to the HAT face (the glass panel's thickness)
+post_len = 1.8;              // the glass panel's thickness: the HAT's board ends up this far off the wall
+shelf_d = 3.6;               // how far the resting shelves stick out (under the glass and the board)
+shelf_c = 0.3;               // slack under the board
 win = [50, 25];              // screen window (active area is 48.6 x 23.7)
 win_dx = 0; win_dz = 0;      // nudge the window if your panel sits off-centre
 win_r = 1.5;                 // window corner radius
 frame = 2.5;                 // flat border round each group of windows
 
-logo = 1;                    // 1 = "BTC LOTTO" cut through the closed end as a vent (the screen fills the front)
+logo = 1;                    // 1 = "BTC LOTTO" cut through the roof as a vent (the screen fills the front)
 logo_y = W / 2;
 logo_z = (rail_b + Hb - rail_t) / 2;
-logo_s = 0.95;
+logo_s = 1.1;
 
 fan_holes = fan == 25 ? 20 : fan == 40 ? 32 : 24;
 fan_x = L / 2;               // the fan sits on the back wall
@@ -192,7 +194,6 @@ module body_shell() {
       translate([back_x0, W - rec - 0.01, 0]) cube([back_x1 - back_x0, rec - face + 0.01, back_top]);
       for (yy = [post, W - post]) translate([ax_x, yy, 0]) cylinder(r = kn_r, h = Hb);
       // a flat plaque on the front for the logo (flush with the tops of the ribs)
-      if (logo) translate([rec - 0.8, post, logo_z - 18]) cube([0.81, W - 2*post, 36]);
     }
     // hollow inside
     translate([rec + wall, rec + wall, floor_t])
@@ -215,11 +216,8 @@ module body_shell() {
     }
     // vents: slots in the closed end, in the grooves of the corrugation, and in the floor under the Pi
     for (y = [post + 2 + rib_w + (rib_p - rib_w)/2 : rib_p : W - post - 3]) {
-      if (!logo) translate([-1, y - 0.8, rail_b + 5]) cube([rec + wall + 2, 1.6, Hb - rail_b - rail_t - 10]);
+      translate([-1, y - 0.8, rail_b + 5]) cube([rec + wall + 2, 1.6, Hb - rail_b - rail_t - 10]);
     }
-    // the logo vent in the closed end, readable from outside
-    if (logo) multmatrix([[0, 0, 1, -1], [-1, 0, 0, logo_y], [0, 1, 0, logo_z]]) linear_extrude(rec + wall + 2)
-      scale(logo_s) logo_stacked();
     for (x = [bx0 + 8 : 7 : bx0 + board[0] - 6])
       translate([x, by0 + 6, -1]) cube([2, 17, floor_t + 2]);
     // fan mount on the back wall: a round grille of upright slots (prints without supports) + 4 screw holes
@@ -241,10 +239,11 @@ module inside_parts() {        // added after the hollowing, so nothing cuts the
     cylinder(d = 7, h = stand);
     translate([0, 0, -0.5]) cylinder(d = 2.3, h = stand + 1);     // M2.5 self-tapping
   }
-  // standoffs for the screen on the inside of the front wall (M2.5 self-tapping, from behind)
-  for (h = hat_holes) translate([hx0 + h[0], rec + wall - 0.01, hz0 + h[1]]) rotate([-90, 0, 0]) difference() {
-    cylinder(d = 6, h = post_len);
-    translate([0, 0, -1.2]) cylinder(d = 2.3, h = post_len + 2);
+  // the screen is stuck in (double-sided tape or a dab of glue round the window): two little
+  // shelves hold its board at the right height while you press it on. Sloped underneath, so no supports.
+  for (x = [hx0 + 8, hx0 + hat[0] - 8 - 6]) translate([x, rec + wall - 0.01, hz0 - shelf_c]) hull() {
+    translate([0, 0, -1.2]) cube([6, shelf_d, 1.2]);
+    translate([0, 0, -1.2 - shelf_d]) cube([6, 0.01, 0.1]);
   }
 }
 
@@ -263,9 +262,13 @@ module roof() {   // printed upside down (this face on the bed = the top)
     }
     roof_sockets();
     // shallow cross grooves on the top face (roof corrugation)
-    for (x = [6 : 5 : L - 6]) translate([x, 4, -0.01]) cube([2, W - 8, 0.4]);
-    // vent slots over the Pi
-    for (x = [bx0 + 6 : 5 : bx0 + board[0] - 6]) translate([x + 0.5, W/2 - 4, -1]) cube([1.2, 14, RT + 2]);
+    difference() {
+      for (x = [6 : 5 : L - 6]) translate([x, 4, -0.01]) cube([2, W - 8, 0.4]);
+      if (logo) translate([L/2 - 33, W/2 - 13.5, -1]) cube([66, 27, 3]);      // a plain pad for the logo
+    }
+    // the roof vent: the logo cut right through, or plain slots over the Pi
+    if (logo) translate([L/2, W/2, -1]) linear_extrude(RT + 2) scale(logo_s) translate([0.4, 0]) logo_2d();
+    else for (x = [bx0 + 6 : 5 : bx0 + board[0] - 6]) translate([x + 0.5, W/2 - 4, -1]) cube([1.2, 14, RT + 2]);
   }
 }
 
