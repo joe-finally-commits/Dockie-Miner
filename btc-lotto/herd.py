@@ -137,7 +137,7 @@ def parse(data, ip):
     return {"id": pid, "ip": ip, "name": name or "Dockie", "v": ver, "host": host,
             "temp": _num(m.get("temp"), 150) or None, "lim": _num(m.get("lim"), 150) or None,
             "cores": cores, "state": state, "mood": md, "hist": hist,
-            "pool": _clean(m.get("pool"), ".-_", 24), "pico": m.get("pico") == 1,
+            "pool": _clean(m.get("pool"), ".-_", 24), "pico": parse_pico(m.get("pico")),
             "lead": m.get("lead") is True or m.get("lead") == 1, "can": m.get("can") is True or m.get("can") == 1,
             "rate": _num(m.get("rate")), "total": _num(m.get("total")), "best": _num(m.get("best")),
             "up": _num(m.get("up"), 1e10), "won": 1 if m.get("won") else 0, "seen": time.time()}
@@ -365,6 +365,29 @@ def _listen(stop):
     s.close()
 
 
+def pico_packet(p):
+    """A Pico display on this Dockie, for the hello: [screen type, program version, upside down, seconds
+    since its last picture]. 0 when there's none."""
+    if not p:
+        return 0
+    if not isinstance(p, dict):
+        return 1
+    age = time.time() - p["shown"] if _num(p.get("shown")) else -1
+    return [_clean(p.get("kind"), "", 4), _clean(p.get("fw"), ".", 8), 1 if p.get("flip") else 0,
+            int(min(max(age, -1), 1e7))]
+
+
+def parse_pico(v):
+    """The other side of pico_packet: a dict (maybe empty, from a v2.6 Dockie) or None."""
+    if v == 1 or v is True:
+        return {}
+    if isinstance(v, list) and len(v) == 4:
+        age = _num(v[3], 1e7) if isinstance(v[3], (int, float)) and v[3] >= 0 else None
+        return {"kind": _clean(v[0], "", 4).lower(), "fw": _clean(v[1], ".", 8), "flip": v[2] == 1,
+                "shown": time.time() - age if age is not None else 0}
+    return None
+
+
 def hello_for(st, name, version):
     """The packet this Dockie shouts: its stats, kept under MAX_PACKET so older Dockies still read it."""
     try:
@@ -383,7 +406,7 @@ def hello_for(st, name, version):
          "temp": round(_num(st.get("temp"), 150), 1) or None, "lim": round(_num(st.get("temp_limit"), 150)) or None,
          "cores": [int(_num(st.get("active_threads"), 256)), int(_num(st.get("threads"), 256))],
          "state": state_of(st), "mood": md if md in MOODS else "",
-         "pico": 1 if st.get("pico") else 0,
+         "pico": pico_packet(st.get("pico")),
          "pool": (st.get("pool") or "").split(":")[0][:24],
          "hist": spark(st.get("history"))}
     data = json.dumps(m, separators=(",", ":")).encode()

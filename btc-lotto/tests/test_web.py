@@ -290,18 +290,26 @@ check('name="herd"' in web.settings_page("x"), "settings has a switch for it")
 import tempfile as _tf
 _pd = _tf.mkdtemp(); web.PICO_STATE = os.path.join(_pd, "pico.json")
 check(not web.pico_on() and "Pico display" not in web.status_page("x"), "no Pico badge when none is plugged in")
-with open(web.PICO_STATE, "w") as _f: json.dump({"on": 1, "at": int(time.time())}, _f)
-check(web.pico_on() and web.herd_stats(web.load_cfg())["pico"] is True, "a plugged-in Pico is noticed and told to the herd")
+with open(web.PICO_STATE, "w") as _f:
+    json.dump({"on": 1, "at": int(time.time()), "fw": "2", "kind": "v4", "flip": True, "shown": int(time.time()) - 130}, _f)
+check(web.pico_on() and web.herd_stats(web.load_cfg())["pico"]["kind"] == "v4", "a plugged-in Pico is noticed and told to the herd")
 p_ = web.status_page("x")
 check(p_.count("Pico display") == 1 and "(this one) <span" in p_, "the herd list marks this Dockie as having the Pico")
 _was_me = herd._me; herd._me = herd._me or "d" * 16
-check(herd.parse(herd.hello_for(dict(web.herd_stats(web.load_cfg())), "Kitchen", "2.6"), "192.168.1.52")["pico"] is True,
-      "the hello packet carries it to the other Dockies")
+_pk = herd.parse(herd.hello_for(dict(web.herd_stats(web.load_cfg())), "Kitchen", "2.7"), "192.168.1.52")["pico"]
+check(_pk["kind"] == "v4" and _pk["fw"] == "2" and _pk["flip"] is True and 120 < time.time() - _pk["shown"] < 140,
+      "the hello packet carries it, and its details, to the other Dockies")
 herd._me = _was_me
 herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "c" * 16, "name": "Shed", "v": "2.6", "pico": 1,
                                      "rate": 1e5, "total": 1e10}).encode(), "192.168.1.53"))
 check(web.status_page("x").count("Pico display") == 2, "...and another Dockie's Pico shows on this one's list")
-check(web.picker_page("192.168.1.60").count('<span class="tag">Pico display</span>') == 2, "the shared dashboard shows both")
+_pk = web.picker_page("192.168.1.60")
+check(_pk.count('class="dev pico"') == 2, "the shared dashboard gives each Pico its own tile")
+check("Plugged into" in _pk and "<dd>Kitchen" not in _pk and "<dd>Shed</dd>" in _pk and "V4, upside down" in _pk
+      and "2m ago" in _pk and "<dd>v2</dd>" in _pk, "...saying where it's plugged in, its screen and its last picture")
+check('class="pe flip"' in _pk and "Showing the herd" in _pk and "<script" not in _pk, "...drawn turned round like the real one, no scripts")
+check(herd.parse(json.dumps({"dockie": 1, "id": "e" * 16, "name": "Old", "v": "2.6", "pico": [1, 2]}).encode(),
+                 "192.168.1.54")["pico"] is None, "a muddled Pico field from the network is ignored")
 with open(web.PICO_STATE, "w") as _f: json.dump({"on": 1, "at": int(time.time()) - 600}, _f)
 check(not web.pico_on(), "a Pico not heard of for a while is no longer shown")
 with open(web.PICO_STATE, "w") as _f: _f.write("rubbish")

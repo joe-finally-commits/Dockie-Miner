@@ -136,7 +136,9 @@ data: some phone-charging cables only carry power, and then nothing appears.
   cable is a data cable.
 
 Only one Dockie needs a Pico; it shows every Dockie it can see on the home network. From v2.6 the
-herd list and the shared dashboard mark the Dockie that has a Pico display plugged in. A Dockie never
+herd list marks the Dockie that has a Pico display plugged in, and from v2.7 the shared dashboard
+gives each Pico its own tile: a copy of what it's showing, where it's plugged in, its screen type
+and when it last got a picture. A Dockie never
 sends anything but a short hello to a USB device until that device answers as a herd display.
 **v2.5:** the first .uf2 never drove the screen (the Pico answered the Dockie but the screen stayed
 blank), and a Dockie that was switched on before a Pico was first plugged in could not open it. Both

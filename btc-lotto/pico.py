@@ -209,12 +209,17 @@ def important(st, h, name):
 STATE = "/run/btc-lotto-pico/pico.json"     # read by the web page: which Dockie has a Pico on it
 
 
-def note(n):
-    """Tell this Dockie's web page (and so the herd) how many Pico displays are plugged in."""
+def note(n, hello="", shown=0.0):
+    """Tell this Dockie's web page (and so the herd) about the Pico display plugged in: what it said
+    when it answered ("DOCKIE-PICO 2 v4 up") and when it last took a picture."""
+    w = (hello or "").split()
+    info = {"on": n, "at": int(time.time()),
+            "fw": w[1][:8] if len(w) > 1 else "", "kind": w[2][:4] if len(w) > 2 else "",
+            "flip": len(w) > 3 and w[3] == "flip", "shown": int(shown or 0)}
     try:
         tmp = STATE + ".tmp"
         with open(tmp, "w") as f:
-            json.dump({"on": n, "at": int(time.time())}, f)
+            json.dump(info, f)
         os.replace(tmp, STATE)
     except OSError:
         pass
@@ -231,7 +236,9 @@ def run():
                 continue
             try:
                 pc = Pico(p)
-                if pc.hello():
+                hi = pc.hello()
+                if hi:
+                    pc.said = hi
                     picos[p] = [pc, 0.0, None]
                     print(f"herd display found on {p}", flush=True)
                 else:
@@ -253,13 +260,17 @@ def run():
                     raw = raw or frame(desk_screen(st, h, c["name"]))
                     if pc.show(raw):
                         slot[1], slot[2] = time.time(), imp
-                    elif not pc.hello():
-                        raise OSError("stopped answering")
+                    else:
+                        hi = pc.hello()                  # maybe it was turned round or switched V3/V4
+                        if not hi:
+                            raise OSError("stopped answering")
+                        pc.said = hi
                 except OSError:
                     pc.close()
                     picos.pop(p, None)
                     print(f"herd display on {p} gone", flush=True)
-        note(len(picos))
+        first = next(iter(picos.values()), None)
+        note(len(picos), getattr(first[0], "said", "") if first else "", first[1] if first else 0)
         for _ in range(10):
             if running[0]:
                 time.sleep(1)

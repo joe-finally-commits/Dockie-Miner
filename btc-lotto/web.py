@@ -480,6 +480,33 @@ dl.mini{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:16px 0 0
 dl.mini div{min-width:0}dl.mini dt{font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
 dl.mini dd{margin:4px 0 0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dev .spacer{flex:1;min-height:16px}
+/* a Pico desk display: its own tile, a little green board instead of a black screen surround */
+.dev.pico{background:linear-gradient(180deg,rgba(31,107,69,.07),transparent 55%),var(--card);border-color:rgba(31,107,69,.35)}
+.pcb{position:relative;background:#1f6b45;border-radius:12px;padding:16px 12px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 -2px 0 rgba(0,0,0,.18)}
+.pcb::before,.pcb::after{content:"";position:absolute;left:14px;right:14px;height:6px;
+  background:radial-gradient(circle,#d8b24c 0 1.6px,transparent 2.2px) 0 0/9px 6px repeat-x}
+.pcb::before{top:4px}.pcb::after{bottom:4px}
+.pcb .usb{position:absolute;left:-5px;top:50%;width:9px;height:20px;margin-top:-10px;background:#b9bec4;border-radius:2px;
+  box-shadow:inset -2px 0 0 rgba(0,0,0,.18)}
+.pe{background:var(--eink);color:var(--eink-ink);border-radius:5px;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  animation:epd 1.1s steps(1,end) .35s both}
+.pe.flip{transform:rotate(180deg)}
+.pt{display:flex;justify-content:space-between;background:var(--eink-ink);color:var(--eink);font:700 10.5px/1 ui-monospace,Menlo,Consolas,monospace;
+  letter-spacing:.06em;padding:4px 7px}
+.pb{display:grid;grid-template-columns:47% 53%;min-height:96px}
+.pl{padding:7px 8px;border-right:1.5px solid var(--eink-ink)}
+.pf{font:800 30px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:-.02em}.pf small{font-size:12px;font-weight:700;margin-left:2px}
+.pc{font-size:9.5px;margin-top:4px}
+.prs{display:flex;flex-direction:column;justify-content:space-around;padding:4px 7px}
+.pr{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:0 6px;font-size:10.5px;font-weight:700}
+.pr i svg{width:22px;height:auto;display:block}.pr .pn{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pr b{grid-column:2/4;height:4px;border:1px solid var(--eink-ink);margin-top:2px;position:relative}
+.pr b::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--eink-ink)}
+.pm{font-size:9.5px;font-weight:700;text-align:right}
+.phint{font-size:12.5px;color:var(--muted);margin:0;line-height:1.45}
+/* the e-paper's full refresh: a flash to black and back, once, as the page opens */
+@keyframes epd{0%{filter:invert(1)}30%{filter:none}55%{filter:invert(1)}80%,100%{filter:none}}
 a.manage{margin-top:0;display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--ink);
 border:1px solid var(--field-line);box-shadow:none}
 a.manage:hover{background:var(--ink);color:var(--bg);border-color:var(--ink);filter:none}
@@ -995,10 +1022,51 @@ def dev_card(p, here=False):
 <div class="device"><div class="eink"><div class="row1"><span>{nm}&gt;</span><span>{"○" if asleep or state in ("stopped", "looking") else "●"} v{html.escape(p["v"])}</span></div>
 <div class="mid"><div class="face{"" if asleep else " blink"}"><div{"" if asleep else ' class="glance"'}>{eyes}</div></div><div class="right">{right}</div></div>
 <div class="row2"><span>{html.escape(where)}</span></div></div></div>
-<div class="db"><div class="ds">{chip(state)}{'<span class="tag">Answering here</span>' if here else ""}{'<span class="tag">Pico display</span>' if p.get("pico") and not asleep else ""}</div>
+<div class="db"><div class="ds">{chip(state)}{'<span class="tag">Answering here</span>' if here else ""}</div>
 {trend}{f'<div class="meters">{meters}</div>' if meters else ""}
 <dl class="mini">{mini_html}</dl><div class="spacer"></div>
 <a class="pick btn manage" href="{html.escape(link_for(p), quote=True)}">{LOCK}Manage {nm}</a></div>
+</div>"""
+
+
+def pico_card(host, awake, rate):
+    """A Pico herd display, as its own tile: a little green board with the screen on it, showing
+    roughly what the real one shows, then where it's plugged in and how it's doing."""
+    pk = host.get("pico") or {}
+    age = time.time() - pk["shown"] if pk.get("shown") else None
+    live = age is not None and age < 600
+    n = len(awake)
+    num, unit = split_rate(rate)
+    rows = ""
+    for p in sorted(awake, key=lambda p: -_n(p["rate"]))[:4]:
+        md = p.get("mood") if p.get("mood") in MOOD_WORDS else "work"
+        bar = _n(p["rate"]) / max(max(_n(q["rate"]) for q in awake), 1) * 100
+        rows += (f'<div class="pr"><i>{svg_eyes(md)}</i><span class="pn">{html.escape(p["name"])}</span>'
+                 f'<span class="ps">{html.escape(short(p["rate"], ""))}</span><b style="--w:{bar:.0f}%"></b></div>')
+    more = f'<div class="pm">+{n - 4} more</div>' if n > 4 else ""
+    screen = (f'<div class="pe{" flip" if pk.get("flip") else ""}"><div class="pt"><span>THE HERD</span>'
+              f'<span>{n} DOCKIE{"S" if n != 1 else ""} {time.strftime("%H:%M")}</span></div>'
+              f'<div class="pb"><div class="pl"><div class="pf">{html.escape(num)}<small>{html.escape(unit)}</small></div>'
+              f'<div class="pc">guesses a second{" in all" if n > 1 else ""}</div></div>'
+              f'<div class="prs">{rows}{more}</div></div></div>')
+    kind = (pk.get("kind") or "").upper()
+    if live:
+        chip_ = '<span class="chip good"><span class="dot good pulse"></span>Showing the herd</span>'
+    elif age is None:
+        chip_ = '<span class="chip warn"><span class="dot warn"></span>Says hello, no picture yet</span>'
+    else:
+        chip_ = '<span class="chip warn"><span class="dot warn"></span>No new picture lately</span>'
+    mini = [("Plugged into", host["name"]),
+            ("Last picture", (duration(age) + " ago") if age is not None and age >= 60 else "just now" if age is not None else "-"),
+            ("Screen", (kind or "-") + (", upside down" if pk.get("flip") else "")),
+            ("Program", "v" + pk["fw"] if pk.get("fw") else "-")]
+    mini_html = "".join(f"<div><dt>{k}</dt><dd>{html.escape(v)}</dd></div>" for k, v in mini)
+    return f"""<div class="dev pico">
+<div class="pcb"><span class="usb"></span>{screen}</div>
+<div class="db"><div class="ds">{chip_}<span class="tag">Pico desk display</span></div>
+<dl class="mini">{mini_html}</dl><div class="spacer"></div>
+<p class="phint">It gets its picture from {html.escape(host["name"])} every 3 minutes. <b>BOOTSEL</b>: press to turn it
+round, hold 5 seconds to switch V3 / V4.</p></div>
 </div>"""
 
 
@@ -1014,7 +1082,7 @@ def picker_page(local_ip, live=False):
             "lim": temp_limit(c),
             "cores": [int(_n(st.get("active_threads"))), int(_n(st.get("threads")))],
             "state": herd.state_of(st), "mood": mood(st) if st else "", "hist": herd.spark(st.get("history")),
-            "asleep": False, "me": True, "pico": pico_on()}
+            "asleep": False, "me": True, "pico": pico_state()}
     others = herd.peers() if herd_on(c) else []
     every = sorted([mine] + others, key=lambda p: (p["asleep"], p["name"].lower()))
     awake = [p for p in every if not p["asleep"]]
@@ -1030,6 +1098,7 @@ def picker_page(local_ip, live=False):
     facts_html = "".join(f'<div><span>{k}</span><b>{html.escape(v)}</b><small>{html.escape(s_)}</small></div>'
                          for k, v, s_ in facts)
     cards = "".join(dev_card(p, here=p.get("me", False)) for p in every)
+    cards += "".join(pico_card(p, awake, rate) for p in every if p.get("pico") is not None and not p["asleep"])
     mining = any(p.get("state") == "mining" for p in awake)
     pulling = sorted((p for p in awake if _n(p["rate"]) > 0), key=lambda p: -_n(p["rate"]))
     share = "".join(f'<div style="flex-grow:{max(_n(p["rate"]) / rate, 0.04):.3f}"><i></i><b>{html.escape(p["name"])}</b>'
@@ -1323,7 +1392,7 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
         ht = herd.totals(st)
         rows = "".join(
             f'<tr><td>{"💤 " if p["asleep"] else ""}<a href="{html.escape(link_for(p), quote=True)}">{html.escape(p["name"])}</a>'
-            f'{PICO_TAG if p.get("pico") and not p["asleep"] else ""}</td>'
+            f'{PICO_TAG if p.get("pico") is not None and not p["asleep"] else ""}</td>'
             f'<td>{html.escape(short(p["rate"], "H/s") if not p["asleep"] else "asleep")}</td>'
             f'<td>{html.escape(words(p["total"], True))}</td><td>v{html.escape(p["v"])}</td></tr>' for p in hp)
         ho = odds(dict(st, hashrate=ht["rate"]))
@@ -1809,20 +1878,28 @@ PICO_STATE = "/run/btc-lotto-pico/pico.json"
 PICO_TAG = ' <span class="tag">Pico display</span>'
 
 
-def pico_on():
-    """Is a Pico herd display plugged into this Dockie right now? (pico.py notes it every few seconds.)"""
+def pico_state():
+    """The Pico herd display plugged into this Dockie, if there is one right now (pico.py notes it
+    every few seconds): {"kind": "v4", "fw": "2", "flip": False, "shown": <when its last picture went>}."""
     try:
         with open(PICO_STATE) as f:
             s = json.load(f)
-        return bool(s.get("on")) and abs(time.time() - float(s.get("at", 0))) < 90
+        if not (s.get("on") and abs(time.time() - float(s.get("at", 0))) < 90):
+            return None
+        return {"kind": str(s.get("kind") or "")[:4].lower(), "fw": str(s.get("fw") or "")[:8],
+                "flip": s.get("flip") is True, "shown": _n(s.get("shown"))}
     except (OSError, ValueError, TypeError, AttributeError):
-        return False
+        return None
+
+
+def pico_on():
+    return pico_state() is not None
 
 
 def herd_stats(c):
     """What this Dockie tells the others: its stats, the temperature it eases off at, and whether a
     Pico herd display is plugged into it."""
-    return dict(read_stats(c) or {}, temp_limit=temp_limit(c), pico=pico_on())
+    return dict(read_stats(c) or {}, temp_limit=temp_limit(c), pico=pico_state())
 
 
 def start_herd():
