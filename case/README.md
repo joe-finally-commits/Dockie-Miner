@@ -159,3 +159,27 @@ GND wire from pin 6 to pin 9 (also ground). The fan runs whenever the Pi is on.
 ![Screen cable and fan wiring](zero-screen-fan-wiring.png)
 Not test-printed yet; the tightest spot is the plug ends of the wires standing on the Pi's pins
 under the screen's own header, so fold the wires back toward the fan.
+
+## The desk unit (84 x 62 x 44 mm)
+`dockie-unit.scad` - a plain, modern box for the same Pi Zero 2 W + screen-on-a-cable setup as the
+mini, made to sit on a desk like a small piece of hi-fi or network kit. Rounded corners, the
+screen in the front, every cable out of the back, a 30 mm fan in the right side and vents down
+the left. Same wiring and fan wiring as the mini (above).
+
+![Desk unit, front](preview-unit.png)
+![Desk unit, back](preview-unit-back.png)
+![Three desk units stacked](preview-unit-stack.png)
+
+- **Stacking:** the bottom of each unit has a small 45 degree chamfered foot, and the top of each
+  wall has a matching 1 mm recess. Put one unit on another and it drops into place and lines
+  itself up, leaving a fine shadow line between them. No pegs, no loose parts. Stack as many as you
+  like; the side vents and the fan keep breathing when the lid is covered.
+- **Lid:** a plain plate that drops in onto a ledge, sitting level with the recess. The logo is
+  engraved in it, and the slot at the back is to lift it out with a fingernail.
+- **Screen:** slides in from the top exactly as in the mini (same channels, same flat-cable room on
+  the left end).
+- **Pi:** screws to four posts on the floor, sockets to the back.
+
+Print `unit-body.stl` upright (no supports) and `unit-lid.stl` as exported (top face down).
+Screws: 4 x M2.5 x 5 mm self-tapping for the Pi, 4 x M3 for a 30 mm fan. `-D fan=0` gives vents
+in place of the fan.
