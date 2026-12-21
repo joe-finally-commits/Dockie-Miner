@@ -32,10 +32,10 @@ unchanged, so only the body needs reprinting.
   (25 mm fans use 20 mm hole spacing; the back wall fits up to 40 mm).
 
 ## High-cube version: slide-in sled, cables out the bottom (recommended)
-`body-tall.stl` (or `body-tall-fan30.stl` with a fan) + `sled.stl`. **The same roof fits; use the new doors.**
+`body-tall.stl` (or `body-tall-fan30.stl` with a fan) + `sled.stl` + `door-tall_left.stl` / `door-tall_right.stl`. **The same roof fits.**
 
-* 12 mm taller (62 mm), like a real "high-cube" container. The doors stay where they were, with a
-  taller panel above them.
+* 12 mm taller (62 mm), like a real "high-cube" container, with **full-height doors**
+  (`door-tall_*.stl`; the standard `door_*.stl` are for the standard body only).
 * **25 mm under the Pi**, so ordinary straight micro-USB plugs fit, ports facing down.
 * **Slide-in sled (behind the Pi):** screw `sled.stl` onto the **back of the Pi** at the table
   (M2.5 screws through the HAT, the 11 mm standoffs and the Pi into the sled's 4 posts), screen

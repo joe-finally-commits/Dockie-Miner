@@ -12,9 +12,9 @@ $fn = 40;
 // ---------- sizes (mm). Ratio matches a real 20 ft ISO container ----------
 L  = 112;      // length
 W  = 48;       // width
-Hb = 50;       // height the doors are built for (roof adds 2)
+Hb = 50;       // height of the standard body (roof adds 2)
 tall = 0;      // 1 = "high-cube": 12 mm taller, 25 mm under the Pi for straight USB plugs, slide-in sled
-extra_h = tall ? 12 : 0;     // extra wall height above the doors (roof and doors are unchanged)
+extra_h = tall ? 12 : 0;     // extra wall height (the roof is unchanged; the doors are taller to match)
 Ht = Hb + extra_h;           // actual body height
 RT = 2;        // roof thickness
 wall = 2;      // wall thickness
@@ -72,7 +72,7 @@ kn_r  = 2.4;                 // knuckle radius
 cut_r = 3.1;                 // clearance cut around door knuckles
 ax_x  = L - door_t/2;        // hinge axis x
 door_z0 = rail_b + 0.3;
-door_z1 = Hb - rail_t - 1 - 0.3;
+door_z1 = Ht - rail_t - 1 - 0.3;      // doors run the full height, on the high-cube too
 door_h  = door_z1 - door_z0;
 seg = door_h / 5;            // 5 knuckle bands: post, DOOR, post, DOOR, post
 door_bands = [[door_z0 + seg, door_z0 + 2*seg], [door_z0 + 3*seg, door_z0 + 4*seg]];
@@ -119,7 +119,7 @@ module body_shell() {
       translate([0, 0, Ht - rail_t]) cube([3, W, rail_t]);
       // door-end sill and header (doors sit between the posts, in front of these)
       translate([L - door_t - endf, 0, 0]) cube([endf + door_t, W, rail_b]);
-      translate([L - door_t - endf, 0, Hb - rail_t - 1]) cube([endf + door_t, W, rail_t + 1 + extra_h]);   // header (taller on high-cube)
+      translate([L - door_t - endf, 0, Ht - rail_t - 1]) cube([endf + door_t, W, rail_t + 1]);   // header
       // a flat plaque under the screen for the logo (flush with the tops of the ribs)
       if (tall && logo && !logo_side) translate([logo_x - 30, rec - 0.8, logo_z - 11.5]) cube([60, 1, bz0 + board[1]/2 - win[1]/2 - 1 - (logo_z - 11.5)]);
       if (tall && logo && logo_side) translate([logo_x - 11, rec - 0.8, rail_b + 1]) cube([22, 1, Ht - rail_t - rail_b - 2]);
@@ -133,9 +133,9 @@ module body_shell() {
     // hollow inside
     translate([rec + wall, rec + wall, floor_t]) cube([L - 2*(rec + wall) - door_t - endf + rec + wall - 0.01, W - 2*(rec + wall), Ht]);
     // door opening through the door-end frame
-    translate([L - door_t - endf - 0.5, post + 1.5, rail_b]) cube([endf + 1, W - 2*post - 3, Hb - rail_t - 1 - rail_b]);
+    translate([L - door_t - endf - 0.5, post + 1.5, rail_b]) cube([endf + 1, W - 2*post - 3, Ht - rail_t - 1 - rail_b]);
     // room for the doors themselves (between the posts)
-    translate([L - door_t, post, rail_b]) cube([door_t + 1, W - 2*post, Hb - rail_t - 1 - rail_b]);
+    translate([L - door_t, post, rail_b]) cube([door_t + 1, W - 2*post, Ht - rail_t - 1 - rail_b]);
     // clear the door knuckles' swing in the door bands, and the hinge pin holes
     for (yy = [post, W - post]) {
       translate([ax_x, yy, door_z0 - 0.3]) cylinder(r = cut_r, h = door_h + 0.6);   // room for the door's hinge tube
