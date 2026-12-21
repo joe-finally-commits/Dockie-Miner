@@ -311,7 +311,7 @@ check(all(("pico-on" in c) == ("Shed" in c.split("</div>")[0] or "(this one)" in
       "...inside the card of the Dockie it's plugged into")
 check("2m ago · V4" in _pk and "Desk display" in _pk and "THE HERD" in _pk and "<script" not in _pk,
       "...saying when it last changed and which screen, no scripts")
-check('class="ptg"' in _pk and "pmore" in _pk and "V4, mounted upside down" in _pk and "<dd>Shed</dd>" in _pk
+check('class="ptg"' in _pk and "ppill" in _pk and "pmore" in _pk and "V4, mounted upside down" in _pk and "<dd>Shed</dd>" in _pk
       and "<dd>v2</dd>" in _pk and "BOOTSEL" in _pk, "the strip opens (no scripts) to the full screen and its details")
 check(len(set(re.findall(r'id="(pk-[a-z0-9]*)"', _pk))) == _pk.count('class="ptg"'), "...each with its own switch")
 check('class="pe flip"' not in _pk, "...drawn the right way up even when the real one is turned round")

@@ -489,19 +489,25 @@ dl.mini dd{margin:4px 0 0;font-weight:700;overflow:hidden;text-overflow:ellipsis
 .pcap .dot{width:7px;height:7px;margin-right:6px;vertical-align:0}.pcap span{white-space:nowrap}.pcap span:last-child{color:#8c877c}
 .pstrip{display:flex;align-items:center;gap:10px;background:var(--eink);color:var(--eink-ink);border-radius:5px;padding:5px 8px;
   font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;animation:epd 1.1s steps(1,end) .35s both}
-.pstrip .pt{padding:3px 5px;border-radius:2px}.pexp{position:relative}.pexp .pstrip{cursor:pointer;user-select:none}
-.ptg{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.ptg:focus-visible+.pstrip{outline:2px solid var(--accent);outline-offset:2px}
-.pchev{width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);
-  transition:transform .3s ease;margin-left:2px}
-.pmore{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .35s ease,opacity .25s ease}
-.pmore>div{overflow:hidden;min-height:0}
-.pexp:hover .pmore,.ptg:checked~.pmore{grid-template-rows:1fr;opacity:1}
-.pexp:hover .pchev,.ptg:checked+.pstrip .pchev{transform:translateY(2px) rotate(225deg)}
-.pmore .pe{margin-top:8px}
-.pspec{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:10px 2px 0}
-.pspec dt{font:600 9.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8c877c}
-.pspec dd{margin:2px 0 0;font-weight:700;font-size:13px;color:#e9e5dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.phint{font-size:11.5px;line-height:1.45;color:#a9a397;margin:10px 2px 2px}.phint b{color:#e9e5dc}.pstrip b{font-size:15px;margin-left:auto}.pstrip i{font-style:normal;font-weight:600;opacity:.75}
+.pstrip .pt{padding:3px 5px;border-radius:2px}.pstrip b{font-size:15px;margin-left:auto}.pstrip i{font-style:normal;font-weight:600;opacity:.75}.pexp{position:relative}
+.ptg{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.ptg:focus-visible+.ppill{outline:2px solid var(--accent);outline-offset:2px}
+/* the pill itself grows into the full screen: one e-ink surface, the strip folds away as the picture opens */
+.ppill{display:block;background:var(--eink);color:var(--eink-ink);border-radius:18px;overflow:hidden;cursor:pointer;user-select:none;
+  transition:border-radius .4s ease,box-shadow .4s ease}
+.ppill .pstrip{animation:none;background:none;border-radius:0;padding:6px 10px}
+.pfold,.pmore{display:grid;transition:grid-template-rows .45s cubic-bezier(.3,.7,.2,1),opacity .3s ease}
+.pfold{grid-template-rows:1fr}.pmore{grid-template-rows:0fr;opacity:0}
+.pfold>span,.pmore>span{overflow:hidden;min-height:0;display:block}
+.pexp:hover .ppill,.ptg:checked+.ppill{border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.pexp:hover .pfold,.ptg:checked+.ppill .pfold{grid-template-rows:0fr;opacity:0}
+.pexp:hover .pmore,.ptg:checked+.ppill .pmore{grid-template-rows:1fr;opacity:1}
+.pchev{width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);margin-left:2px}
+.ppill .pe{border-radius:0;animation:none}
+.pspec{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0;padding:8px 10px;border-top:1.5px solid var(--eink-ink);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.pspec dt{font-size:9px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.65}
+.pspec dd{margin:1px 0 0;font-weight:700;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phint{display:block;font:10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:0 10px 9px}
 .pe{background:var(--eink);color:var(--eink-ink);border-radius:5px;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   animation:epd 1.1s steps(1,end) .35s both}
 .pt{display:flex;justify-content:space-between;background:var(--eink-ink);color:var(--eink);font:700 10.5px/1 ui-monospace,Menlo,Consolas,monospace;
@@ -1092,12 +1098,13 @@ def pico_part(p, awake, rate, size=None):
              ("Program", ("v" + pk["fw"]) if pk.get("fw") else "-")]
     spec_html = "".join(f"<div><dt>{k}</dt><dd>{html.escape(v)}</dd></div>" for k, v in specs)
     return (f'<div class="pico-on pico-strip pexp"><input type="checkbox" id="{tid}" class="ptg">'
-            f'<label for="{tid}" class="pstrip" title="Show the desk display"><span class="pt">THE HERD</span>'
+            f'<label for="{tid}" class="ppill" title="The desk display">'
+            f'<span class="pfold"><span><span class="pstrip"><span class="pt">THE HERD</span>'
             f'<i>{n} DOCKIE{"S" if n != 1 else ""}</i><b>{html.escape(num)} {html.escape(unit)}</b>'
-            f'<span class="pchev" aria-hidden="true"></span></label>'
-            f'<div class="pmore"><div>{pico_screen(pk, awake, rate)}<dl class="pspec">{spec_html}</dl>'
-            f'<p class="phint">It gets a new picture every 3 minutes. <b>BOOTSEL</b> on the Pico: press to turn '
-            f'the picture round, hold 5 seconds to switch V3 / V4.</p></div></div>{cap}</div>')
+            f'<span class="pchev" aria-hidden="true"></span></span></span></span>'
+            f'<span class="pmore"><span>{pico_screen(pk, awake, rate)}<dl class="pspec">{spec_html}</dl>'
+            f'<span class="phint">New picture every 3 minutes. <b>BOOTSEL</b>: press to turn it round, '
+            f'hold 5 s to switch V3 / V4.</span></span></span></label>{cap}</div>')
 
 
 def picker_page(local_ip, live=False):
