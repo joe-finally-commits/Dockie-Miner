@@ -7,7 +7,7 @@
 # The BOOTSEL button (the only button on the Pico):
 #   press it            -> turn the picture upside down (and remember)
 #   hold it 5 seconds   -> switch between the two versions of the screen (V4 / V3) (and remember)
-import framebuf, micropython, select, sys, time, ubinascii
+import framebuf, machine, micropython, select, sys, time, ubinascii
 from machine import Pin, SPI
 try:
     import rp2
@@ -205,6 +205,12 @@ def main():
             line = sys.stdin.readline().strip()
             if line.startswith("DOCKIE?"):
                 sys.stdout.write("DOCKIE-PICO %s %s %s\n" % (VERSION, "v3" if scr.v3 else "v4", "flip" if scr.flip else "up"))
+            elif line.startswith("DOCKIE-BOOT"):
+                # get ready for a new program without anyone holding BOOTSEL: the Pico restarts as
+                # the RPI-RP2 drive, and whatever it is plugged into can copy a new .uf2 onto it
+                sys.stdout.write("BOOT\n")
+                time.sleep_ms(300)
+                machine.bootloader()
             elif line.startswith("F "):
                 try:
                     data = ubinascii.a2b_base64(line[2:])

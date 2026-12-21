@@ -180,7 +180,10 @@ try:
     check(dev.hello() == "DOCKIE-PICO 2 v3 flip", "...and the Pico says so")
     check(dev.show(pico.frame(desk)) and last()[1] == "c7" and same(last()[0], desk.rotate(180)),
           "pictures still arrive on the V3 setting")
-    os.killpg(p.pid, signal.SIGKILL); p.wait(); dev.close(); os.close(keep)
+    dev.send(b"DOCKIE-BOOT\n")
+    check(dev.line(3) == "BOOT" and p.wait(5) is not None and os.path.exists(os.path.join(work, "bootloader")),
+          "asked to, it restarts ready for a new program with no button held")
+    dev.close(); os.close(keep)
 
     # something that is not a Pico display: the Dockie only ever says hello to it
     master, slave = pty.openpty()

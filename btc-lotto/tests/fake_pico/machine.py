@@ -49,3 +49,8 @@ class SPI:
             self.ram = bytes(self.data)
         elif self.cmd == 0x22:
             self.mode = bytes(self.data)
+
+
+def bootloader():
+    open("bootloader", "w").close()      # the real one restarts the Pico as the RPI-RP2 drive
+    raise SystemExit
