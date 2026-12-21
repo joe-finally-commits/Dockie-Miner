@@ -118,6 +118,9 @@ goes straight in through a window in the back. A 30 mm fan mounts on the back wa
 
 ![Mini, front](preview-mini-front.png)
 ![Mini, back](preview-mini-back.png)
+![Mini, logo end](preview-mini-logo.png)
+
+The closed end carries the coin and "BTC LOTTO" cut right through as a vent (`-D logo=0` gives plain vent slots instead).
 
 Print `mini-body.stl`, `mini-roof.stl` (top face down), `mini-door_left.stl`, `mini-door_right.stl`.
 Hinge pins: two 45 mm pieces of 1.75 mm filament. Screws: 8 x M2.5 x 5 mm self-tapping.

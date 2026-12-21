@@ -54,10 +54,10 @@ win_dx = 0; win_dz = 0;      // nudge the window if your panel sits off-centre
 win_r = 1.5;                 // window corner radius
 frame = 2.5;                 // flat border round each group of windows
 
-logo = 0;                    // 1 = "BTC LOTTO" cut through the front wall as a vent
-logo_x = L / 2;
+logo = 1;                    // 1 = "BTC LOTTO" cut through the closed end as a vent (the screen fills the front)
+logo_y = W / 2;
 logo_z = (rail_b + Hb - rail_t) / 2;
-logo_s = 1.15;
+logo_s = 0.95;
 
 fan_holes = fan == 25 ? 20 : fan == 40 ? 32 : 24;
 fan_x = L / 2;               // the fan sits on the back wall
@@ -135,6 +135,10 @@ module roof_bosses(lip_in) {
   }
 }
 
+module logo_stacked() {      // the same logo with the coin above the words, to suit the narrow end wall
+  translate([17, 8.75]) intersection() { logo_2d(); translate([-30, -12]) square([23.5, 24]); }
+  translate([-11.4, -10]) intersection() { logo_2d(); translate([-6.5, -12]) square([40, 24]); }
+}
 module casting_holes(px, py, z) {
   for (o = [[px + post/2, py - 0.01, 0], [px + post/2, py + post - 0.6, 0]])
     translate([o[0] - 1.2, o[1], z + 1.2]) cube([2.4, 0.61, 1.6]);
@@ -188,7 +192,7 @@ module body_shell() {
       translate([back_x0, W - rec - 0.01, 0]) cube([back_x1 - back_x0, rec - face + 0.01, back_top]);
       for (yy = [post, W - post]) translate([ax_x, yy, 0]) cylinder(r = kn_r, h = Hb);
       // a flat plaque on the front for the logo (flush with the tops of the ribs)
-      if (logo) translate([logo_x - 33, rec - 0.8, logo_z - 13]) cube([66, 1, 26]);
+      if (logo) translate([rec - 0.8, post, logo_z - 18]) cube([0.81, W - 2*post, 36]);
     }
     // hollow inside
     translate([rec + wall, rec + wall, floor_t])
@@ -210,8 +214,12 @@ module body_shell() {
         linear_extrude(2.5, scale = [(win[0] + 3)/win[0], (win[1] + 3)/win[1]]) square(win, center = true);
     }
     // vents: slots in the closed end, in the grooves of the corrugation, and in the floor under the Pi
-    for (y = [post + 2 + rib_w + (rib_p - rib_w)/2 : rib_p : W - post - 3])
-      translate([-1, y - 0.8, rail_b + 5]) cube([rec + wall + 2, 1.6, Hb - rail_b - rail_t - 10]);
+    for (y = [post + 2 + rib_w + (rib_p - rib_w)/2 : rib_p : W - post - 3]) {
+      if (!logo) translate([-1, y - 0.8, rail_b + 5]) cube([rec + wall + 2, 1.6, Hb - rail_b - rail_t - 10]);
+    }
+    // the logo vent in the closed end, readable from outside
+    if (logo) multmatrix([[0, 0, 1, -1], [-1, 0, 0, logo_y], [0, 1, 0, logo_z]]) linear_extrude(rec + wall + 2)
+      scale(logo_s) logo_stacked();
     for (x = [bx0 + 8 : 7 : bx0 + board[0] - 6])
       translate([x, by0 + 6, -1]) cube([2, 17, floor_t + 2]);
     // fan mount on the back wall: a round grille of upright slots (prints without supports) + 4 screw holes
