@@ -119,10 +119,13 @@ goes straight in through a window in the back. A 30 mm fan mounts on the back wa
 ![Mini, front](preview-mini-front.png)
 ![Mini, back](preview-mini-back.png)
 ![Mini, inside](preview-mini-inside.png)
+![Two minis stacked half way over](preview-mini-stack.png)
 
 - **Logo:** the coin and "BTC LOTTO" are cut through the roof as the vent (`-D logo=0` gives plain slots).
-- **Roof:** plain, with no stacking circles. Without them a mini sits on top of another container
-  but isn't locked to it. `-D roof_stack=1` puts the circles back.
+- **Stacking (mini):** three small fittings along each long edge of the roof and under the floor,
+  one at each end and one in the middle, like a real container's corner castings. Put a stacking
+  cone in the roof fittings and the next container sits straight on top, or slid along by 36 mm
+  (about half way) so its end sits on the middle fitting below. `-D roof_stack=0` gives a plain roof.
 - **Screen:** slides in from the top. An upright channel at each end of the front wall grips the
   ends of the HAT's board, and it comes to rest on the foot of the channels, lined up with the window.
   No screws or glue. The roof stops it lifting out. (`slide_c` in the file if it's tight or loose.)

@@ -127,11 +127,16 @@ face = rec - 0.8;            // outside face of the ribs, where the panels sit f
 // into a socket and the next container sits on it (see stack-cone.scad). Because every container
 // uses the same grid, they stack straight, staggered like bricks, crosswise, or mixed sizes.
 stack = 1;                   // 0 = plain roof and floor, as before
-roof_stack = 0;              // 1 = stacking sockets on the roof too (off: a plain roof; the floor ones are out of sight)
+roof_stack = 1;              // 0 = a plain roof (the floor ones are out of sight anyway)
+// Three fittings along each long edge, like a real container's corner castings: one at each end
+// and one in the middle. A container on top sits straight on, or slid along by L/2 - 6 (36 mm on
+// the mini) so its end fitting lands on the middle one below and its middle on the far end.
+fit_in = 6;                  // end fittings this far in from the ends
+cast = 7;                    // the square 'casting' plate round each roof fitting
 sp = 12;                     // grid pitch
 sock_d = 4.5;                // socket width at the mouth
 sock_h = 1.7;                // socket depth
-function stack_xs() = let(n = floor((L - 16) / sp), x0 = (L - n*sp) / 2) [for (i = [0 : n]) x0 + i*sp];
+function stack_xs() = [fit_in, L / 2, L - fit_in];
 module socket() { translate([0, 0, -0.01]) cylinder(d1 = sock_d, d2 = sock_d - 0.8, h = sock_h, $fn = 24); }
 function stack_ys() = [6, W - 6];
 module floor_sockets() { if (stack) for (x = stack_xs(), y = stack_ys()) translate([x, y, 0]) socket(); }
@@ -283,10 +288,14 @@ module roof() {   // printed upside down (this face on the bed = the top)
       roof_bosses(lip_in);
     }
     roof_sockets();
+    if (stack && roof_stack) for (x = stack_xs(), y = stack_ys())             // a shallow square casting plate
+      translate([x - cast/2, y - cast/2, -0.01]) cube([cast, cast, 0.4]);
     // shallow cross grooves on the top face (roof corrugation)
     difference() {
       for (x = [6 : 5 : L - 6]) translate([x, 4, -0.01]) cube([2, W - 8, 0.4]);
       if (logo) translate([L/2 - 33, W/2 - 13.5, -1]) cube([66, 27, 3]);      // a plain pad for the logo
+      if (stack && roof_stack) for (x = stack_xs(), y = stack_ys())           // and round each fitting
+        translate([x - cast/2 - 1, y - cast/2 - 1, -1]) cube([cast + 2, cast + 2, 3]);
     }
     // the roof vent: the logo cut right through, or plain slots over the Pi
     // (mirrored here: the roof is printed top face down and turned over, which turns the words back round)
