@@ -87,22 +87,50 @@ container for a **Pi 3B+ running Dockie with no screen** (choose "No screen" whe
 
 ![pi3](pi3-preview.png)
 
-## Stacking them (more than one Dockie)
-`stacker.scad` makes a collar that drops over the roof of one container; the next container sits in
-the top of it. Nothing on the cases changes, so there is nothing to reprint - one collar per join.
+## Stacking them, like real containers
+Every body and roof now has **sockets on a 12 mm grid** - in the roof and under the floor. A loose
+printed **stacking cone** (the piece real containers use between their corners) drops into a roof
+socket and the next container sits on it. Because all the cases share the grid, they stack:
 
-![Three containers stacked](preview-stack.png)
+- straight on top of each other,
+- **staggered like bricks** (any multiple of 12 mm along or across),
+- crosswise, and mixed sizes (a Pi Zero case sits centred on a Pi 3 case).
 
-| File | Use |
+![Stacked like bricks](preview-stack-bricks.png)
+![Sockets and cones](preview-stack-sockets.png)
+
+| File | What |
 |---|---|
-| `stacker-zero-on-zero.stl` | a Pi Zero container on a Pi Zero container |
-| `stacker-zero-on-pi3.stl`  | a Pi Zero container on the (bigger) Pi 3 container |
-| `stacker-pi3-on-pi3.stl`   | a Pi 3 container on a Pi 3 container |
-| `stacker-pi3-on-zero.stl`  | a Pi 3 container on a Pi Zero container (top-heavy - better the other way up) |
+| `stack-cones-x8.stl` | eight cones on one plate (four per join is plenty). 3 mm gap between containers |
+| `stack-cone-tall.stl` | a 10 mm cone: use four of these on top of a Pi 3 case so its roof fan can breathe |
 
-- Print as it stands (wide end down for the mixed ones), no supports. The seating ridges and the
-  vent openings are all 45 degree shapes.
-- It leaves a 14-17 mm air gap with open vents, so the roof vents and the Pi 3's roof fan still breathe.
-- Both ends of the top rim have a gap for the power cable.
-- Put the biggest container at the bottom. Fit is 0.25 mm a side (`fit` in the file if yours is tight).
-- Not test-printed yet.
+- To use it on a case you already printed, reprint the **body and roof** (doors and sled are unchanged).
+- For a brick bond across two 112 mm Pi Zero cases standing end to end, leave 8 mm between them
+  (the mini and Pi 3 cases need no gap - their lengths are whole multiples of 12).
+- `-D stack=0` gives the old plain roof and floor.
+- Not test-printed yet. If the cones are tight, scale them to 97 % across.
+
+## The mini container (84 x 48 x 48 mm)
+`mini-container.scad` - a much smaller case for the Pi Zero 2 W and the 2.13" e-Paper HAT, made
+possible by joining the two with the HAT's **8-wire cable** instead of plugging the HAT onto the Pi.
+The screen screws to the front wall; the Pi lies flat on the floor behind it, so the power plug
+goes straight in through a window in the back. A 30 mm fan mounts on the back wall above the plugs.
+
+![Mini, front](preview-mini-front.png)
+![Mini, back](preview-mini-back.png)
+
+Print `mini-body.stl`, `mini-roof.stl` (top face down), `mini-door_left.stl`, `mini-door_right.stl`.
+Hinge pins: two 45 mm pieces of 1.75 mm filament. Screws: 8 x M2.5 x 5 mm self-tapping.
+
+Wiring (go by the names printed beside the white socket on the HAT - wire colours vary):
+
+| HAT | Pi pin | | HAT | Pi pin |
+|---|---|---|---|---|
+| VCC | 1 (3.3V) | | CS | 24 (GPIO 8) |
+| GND | 6 | | DC | 22 (GPIO 25) |
+| DIN | 19 (GPIO 10) | | RST | 11 (GPIO 17) |
+| CLK | 23 (GPIO 11) | | BUSY | 18 (GPIO 24) |
+
+No software change is needed - these are the same pins the HAT uses when plugged on.
+Not test-printed yet; the tightest spot is the plug ends of the wires standing on the Pi's pins
+under the screen's own header, so fold the wires back toward the fan.

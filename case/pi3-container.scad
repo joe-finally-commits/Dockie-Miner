@@ -110,6 +110,28 @@ back_x1  = snap_hi(max([for (w = back_wins) back_c(w)[0] + w[1]/2]) + frame);
 back_top = max([for (w = back_wins) back_c(w)[1] + w[2]/2]) + frame;
 face = rec - 0.8;            // outside face of the ribs, where the panels sit flush
 
+// ---- stacking, like real containers ----
+// Sockets on a 12 mm grid in the roof and under the floor; a loose printed "stacking cone" drops
+// into a socket and the next container sits on it (see stack-cone.scad). Because every container
+// uses the same grid, they stack straight, staggered like bricks, crosswise, or mixed sizes.
+stack = 1;                   // 0 = plain roof and floor, as before
+sp = 12;                     // grid pitch
+sock_d = 4.5;                // socket width at the mouth
+sock_h = 1.7;                // socket depth
+function stack_xs() = let(n = floor((L - 16) / sp), x0 = (L - n*sp) / 2) [for (i = [0 : n]) x0 + i*sp];
+module socket() { translate([0, 0, -0.01]) cylinder(d1 = sock_d, d2 = sock_d - 0.8, h = sock_h, $fn = 24); }
+function stack_ys() = [for (y = [6 : sp : W - 6]) y];
+function near_fan(x, y) = fan > 0 && (norm([x - fan_x, y - fan_y]) < fan/2 + 7 || (abs(x - fan_x) < fan/2 + 17 && abs(y - fan_y) < 17));
+function on_floor_vent(x, y) = abs(y - W/2) < 14 && x > bx0 + 7 && x < bx0 + board[0] - 3;
+module floor_sockets() { if (stack) for (x = stack_xs(), y = stack_ys()) if (!on_floor_vent(x, y)) translate([x, y, 0]) socket(); }
+module roof_sockets()  { if (stack) for (x = stack_xs(), y = stack_ys()) if (!near_fan(x, y)) translate([x, y, 0]) socket(); }
+module roof_bosses(lip_in) {
+  if (stack) intersection() {
+    for (x = stack_xs(), y = stack_ys()) if (!near_fan(x, y)) translate([x, y, RT - 0.01]) cylinder(d = 8, h = 1.5, $fn = 24);
+    translate([lip_in, lip_in, 0]) cube([L - door_t - endf - lip_in - 0.3 - lip_in + rec + wall, W - 2*lip_in, 10]);
+  }
+}
+
 module casting_holes(px, py, z) {
   for (o = [[px + post/2, py - 0.01, 0], [px + post/2, py + post - 0.6, 0]])
     translate([o[0] - 1.2, o[1], z + 1.2]) cube([2.4, 0.61, 1.6]);
@@ -191,6 +213,7 @@ module body_shell() {
       translate([x - 0.8, -1, rail_b + 5]) cube([1.6, rec + wall + 2, Hb - rail_b - rail_t - 10]);
     for (x = [bx0 + 10 : 7 : bx0 + board[0] - 8])
       translate([x, W/2 - 11, -1]) cube([2, 22, floor_t + 2]);
+    floor_sockets();
     for (px = [0, L - post], py = [0, W - post], z = [0, Hb - 4]) casting_holes(px, py, z);
   }
 }
@@ -213,7 +236,9 @@ module roof() {   // printed upside down (this face on the bed = the top)
         cube([L - door_t - endf - lip_in - 0.3 - (rec + wall) + rec + wall, W - 2*lip_in, 3]);
         translate([1.2, 1.2, -1]) cube([L - door_t - endf - lip_in - 0.3 - 2.4, W - 2*lip_in - 2.4, 5]);
       }
+      roof_bosses(lip_in);
     }
+    roof_sockets();
     // roof corrugation, laid out from the fan so the vents land exactly in the grooves,
     // stopping short of a plain round pad round the fan
     difference() {
