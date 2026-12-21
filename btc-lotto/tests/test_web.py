@@ -304,10 +304,21 @@ herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "c" * 16, "name": "Shed"
                                      "rate": 1e5, "total": 1e10}).encode(), "192.168.1.53"))
 check(web.status_page("x").count("Pico display") == 2, "...and another Dockie's Pico shows on this one's list")
 _pk = web.picker_page("192.168.1.60")
-check(_pk.count('class="dev pico"') == 2, "the shared dashboard gives each Pico its own tile")
-check("Plugged into" in _pk and "<dd>Kitchen" not in _pk and "<dd>Shed</dd>" in _pk and "V4, upside down" in _pk
-      and "2m ago" in _pk and "<dd>v2</dd>" in _pk, "...saying where it's plugged in, its screen and its last picture")
-check('class="pe flip"' in _pk and "Showing the herd" in _pk and "<script" not in _pk, "...drawn turned round like the real one, no scripts")
+_cards = _pk.split('<div class="dev')[1:]
+check(_pk.count('class="pico-on') == 2 and 'class="dev pico"' not in _pk and "pcb" not in _pk,
+      "the shared dashboard draws each Pico under its own Dockie, not as a tile of its own")
+check(all(("pico-on" in c) == ("Shed" in c.split("</div>")[0] or "(this one)" in c or "Answering here" in c) for c in _cards),
+      "...inside the card of the Dockie it's plugged into")
+check("2m ago · V4" in _pk and "Desk display" in _pk and "THE HERD" in _pk and "<script" not in _pk,
+      "...saying when it last changed and which screen, no scripts")
+check('class="ptg"' in _pk and "pmore" in _pk and "V4, mounted upside down" in _pk and "<dd>Shed</dd>" in _pk
+      and "<dd>v2</dd>" in _pk and "BOOTSEL" in _pk, "the strip opens (no scripts) to the full screen and its details")
+check(len(set(re.findall(r'id="(pk-[a-z0-9]*)"', _pk))) == _pk.count('class="ptg"'), "...each with its own switch")
+check('class="pe flip"' not in _pk, "...drawn the right way up even when the real one is turned round")
+for _sz in ("half", "strip"):
+    web.PICO_SIZE = _sz
+    check(f"pico-{_sz}" in web.picker_page("192.168.1.60"), f"the {_sz} size draws too")
+web.PICO_SIZE = "strip"
 check(herd.parse(json.dumps({"dockie": 1, "id": "e" * 16, "name": "Old", "v": "2.6", "pico": [1, 2]}).encode(),
                  "192.168.1.54")["pico"] is None, "a muddled Pico field from the network is ignored")
 with open(web.PICO_STATE, "w") as _f: json.dump({"on": 1, "at": int(time.time()) - 600}, _f)

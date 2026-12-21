@@ -480,18 +480,30 @@ dl.mini{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:16px 0 0
 dl.mini div{min-width:0}dl.mini dt{font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
 dl.mini dd{margin:4px 0 0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dev .spacer{flex:1;min-height:16px}
-/* a Pico desk display: its own tile, a little green board instead of a black screen surround */
-.dev.pico{background:linear-gradient(180deg,rgba(31,107,69,.07),transparent 55%),var(--card);border-color:rgba(31,107,69,.35)}
-.pcb{position:relative;background:#1f6b45;border-radius:12px;padding:16px 12px;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 -2px 0 rgba(0,0,0,.18)}
-.pcb::before,.pcb::after{content:"";position:absolute;left:14px;right:14px;height:6px;
-  background:radial-gradient(circle,#d8b24c 0 1.6px,transparent 2.2px) 0 0/9px 6px repeat-x}
-.pcb::before{top:4px}.pcb::after{bottom:4px}
-.pcb .usb{position:absolute;left:-5px;top:50%;width:9px;height:20px;margin-top:-10px;background:#b9bec4;border-radius:2px;
-  box-shadow:inset -2px 0 0 rgba(0,0,0,.18)}
+/* a Pico desk display, drawn under the Dockie it's plugged into, in the same frame */
+.pico-on{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.14)}
+.pico-on .pe{width:100%}
+.pico-half .pe{width:72%;margin:0 auto}.pico-half .pf{font-size:24px}.pico-half .pr{font-size:9.5px;grid-template-columns:16px 1fr auto;gap:0 4px}.pico-half .pr i svg{width:16px}.pico-half .pb{min-height:80px}
+.pcap{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:7px;padding:0 2px;
+  font:600 10px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#a9a397}
+.pcap .dot{width:7px;height:7px;margin-right:6px;vertical-align:0}.pcap span{white-space:nowrap}.pcap span:last-child{color:#8c877c}
+.pstrip{display:flex;align-items:center;gap:10px;background:var(--eink);color:var(--eink-ink);border-radius:5px;padding:5px 8px;
+  font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;animation:epd 1.1s steps(1,end) .35s both}
+.pstrip .pt{padding:3px 5px;border-radius:2px}.pexp{position:relative}.pexp .pstrip{cursor:pointer;user-select:none}
+.ptg{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.ptg:focus-visible+.pstrip{outline:2px solid var(--accent);outline-offset:2px}
+.pchev{width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);
+  transition:transform .3s ease;margin-left:2px}
+.pmore{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .35s ease,opacity .25s ease}
+.pmore>div{overflow:hidden;min-height:0}
+.pexp:hover .pmore,.ptg:checked~.pmore{grid-template-rows:1fr;opacity:1}
+.pexp:hover .pchev,.ptg:checked+.pstrip .pchev{transform:translateY(2px) rotate(225deg)}
+.pmore .pe{margin-top:8px}
+.pspec{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:10px 2px 0}
+.pspec dt{font:600 9.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8c877c}
+.pspec dd{margin:2px 0 0;font-weight:700;font-size:13px;color:#e9e5dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phint{font-size:11.5px;line-height:1.45;color:#a9a397;margin:10px 2px 2px}.phint b{color:#e9e5dc}.pstrip b{font-size:15px;margin-left:auto}.pstrip i{font-style:normal;font-weight:600;opacity:.75}
 .pe{background:var(--eink);color:var(--eink-ink);border-radius:5px;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   animation:epd 1.1s steps(1,end) .35s both}
-.pe.flip{transform:rotate(180deg)}
 .pt{display:flex;justify-content:space-between;background:var(--eink-ink);color:var(--eink);font:700 10.5px/1 ui-monospace,Menlo,Consolas,monospace;
   letter-spacing:.06em;padding:4px 7px}
 .pb{display:grid;grid-template-columns:47% 53%;min-height:96px}
@@ -504,7 +516,6 @@ dl.mini dd{margin:4px 0 0;font-weight:700;overflow:hidden;text-overflow:ellipsis
 .pr b{grid-column:2/4;height:4px;border:1px solid var(--eink-ink);margin-top:2px;position:relative}
 .pr b::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--eink-ink)}
 .pm{font-size:9.5px;font-weight:700;text-align:right}
-.phint{font-size:12.5px;color:var(--muted);margin:0;line-height:1.45}
 /* the e-paper's full refresh: a flash to black and back, once, as the page opens */
 @keyframes epd{0%{filter:invert(1)}30%{filter:none}55%{filter:invert(1)}80%,100%{filter:none}}
 a.manage{margin-top:0;display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--ink);
@@ -988,7 +999,7 @@ def link_for(p):
     return f"http://{p['ip']}/"
 
 
-def dev_card(p, here=False):
+def dev_card(p, here=False, awake=(), rate=0, size=None):
     """One Dockie on the shared dashboard, drawn as its own little screen, with a way in (its own
     page, its own PIN)."""
     asleep = p["asleep"]
@@ -1018,10 +1029,11 @@ def dev_card(p, here=False):
     mini = [("Closest guess", words(p["best"]) if p.get("best") else "-"),
             ("Up for", duration(p["up"]) if not asleep and p.get("up") else "-")]
     mini_html = "".join(f"<div><dt>{k}</dt><dd>{html.escape(v)}</dd></div>" for k, v in mini)
+    pico = pico_part(p, awake, rate, size) if p.get("pico") is not None and not asleep and awake else ""
     return f"""<div class="dev{" off" if asleep else ""}">
 <div class="device"><div class="eink"><div class="row1"><span>{nm}&gt;</span><span>{"○" if asleep or state in ("stopped", "looking") else "●"} v{html.escape(p["v"])}</span></div>
 <div class="mid"><div class="face{"" if asleep else " blink"}"><div{"" if asleep else ' class="glance"'}>{eyes}</div></div><div class="right">{right}</div></div>
-<div class="row2"><span>{html.escape(where)}</span></div></div></div>
+<div class="row2"><span>{html.escape(where)}</span></div></div>{pico}</div>
 <div class="db"><div class="ds">{chip(state)}{'<span class="tag">Answering here</span>' if here else ""}</div>
 {trend}{f'<div class="meters">{meters}</div>' if meters else ""}
 <dl class="mini">{mini_html}</dl><div class="spacer"></div>
@@ -1029,12 +1041,11 @@ def dev_card(p, here=False):
 </div>"""
 
 
-def pico_card(host, awake, rate):
-    """A Pico herd display, as its own tile: a little green board with the screen on it, showing
-    roughly what the real one shows, then where it's plugged in and how it's doing."""
-    pk = host.get("pico") or {}
-    age = time.time() - pk["shown"] if pk.get("shown") else None
-    live = age is not None and age < 600
+PICO_SIZE = "strip"  # how big the Pico's screen is drawn under its Dockie: full | half | strip
+
+
+def pico_screen(pk, awake, rate):
+    """Roughly what the real Pico shows: the herd's total speed and the fastest few."""
     n = len(awake)
     num, unit = split_rate(rate)
     rows = ""
@@ -1044,30 +1055,49 @@ def pico_card(host, awake, rate):
         rows += (f'<div class="pr"><i>{svg_eyes(md)}</i><span class="pn">{html.escape(p["name"])}</span>'
                  f'<span class="ps">{html.escape(short(p["rate"], ""))}</span><b style="--w:{bar:.0f}%"></b></div>')
     more = f'<div class="pm">+{n - 4} more</div>' if n > 4 else ""
-    screen = (f'<div class="pe{" flip" if pk.get("flip") else ""}"><div class="pt"><span>THE HERD</span>'
-              f'<span>{n} DOCKIE{"S" if n != 1 else ""} {time.strftime("%H:%M")}</span></div>'
-              f'<div class="pb"><div class="pl"><div class="pf">{html.escape(num)}<small>{html.escape(unit)}</small></div>'
-              f'<div class="pc">guesses a second{" in all" if n > 1 else ""}</div></div>'
-              f'<div class="prs">{rows}{more}</div></div></div>')
-    kind = (pk.get("kind") or "").upper()
-    if live:
-        chip_ = '<span class="chip good"><span class="dot good pulse"></span>Showing the herd</span>'
+    return (f'<div class="pe"><div class="pt"><span>THE HERD</span>'
+            f'<span>{n} DOCKIE{"S" if n != 1 else ""} {time.strftime("%H:%M")}</span></div>'
+            f'<div class="pb"><div class="pl"><div class="pf">{html.escape(num)}<small>{html.escape(unit)}</small></div>'
+            f'<div class="pc">guesses a second{" in all" if n > 1 else ""}</div></div>'
+            f'<div class="prs">{rows}{more}</div></div></div>')
+
+
+def pico_part(p, awake, rate, size=None):
+    """The Pico plugged into this Dockie, drawn under its own screen in the same frame, with one
+    line saying how it's doing."""
+    size = size or PICO_SIZE
+    pk = p.get("pico") or {}
+    age = time.time() - pk["shown"] if pk.get("shown") else None
+    if age is not None and age < 600:
+        dot, said = "good pulse", "Desk display"
     elif age is None:
-        chip_ = '<span class="chip warn"><span class="dot warn"></span>Says hello, no picture yet</span>'
+        dot, said = "warn", "Desk display · no picture yet"
     else:
-        chip_ = '<span class="chip warn"><span class="dot warn"></span>No new picture lately</span>'
-    mini = [("Plugged into", host["name"]),
-            ("Last picture", (duration(age) + " ago") if age is not None and age >= 60 else "just now" if age is not None else "-"),
-            ("Screen", (kind or "-") + (", upside down" if pk.get("flip") else "")),
-            ("Program", "v" + pk["fw"] if pk.get("fw") else "-")]
-    mini_html = "".join(f"<div><dt>{k}</dt><dd>{html.escape(v)}</dd></div>" for k, v in mini)
-    return f"""<div class="dev pico">
-<div class="pcb"><span class="usb"></span>{screen}</div>
-<div class="db"><div class="ds">{chip_}<span class="tag">Pico desk display</span></div>
-<dl class="mini">{mini_html}</dl><div class="spacer"></div>
-<p class="phint">It gets its picture from {html.escape(host["name"])} every 3 minutes. <b>BOOTSEL</b>: press to turn it
-round, hold 5 seconds to switch V3 / V4.</p></div>
-</div>"""
+        dot, said = "warn", "Desk display · not updating"
+    when = ("just now" if age < 60 else duration(age) + " ago") if age is not None else ""
+    kind = (pk.get("kind") or "").upper()
+    info = " · ".join(x for x in (when, kind) if x)
+    cap = (f'<div class="pcap"><span><span class="dot {dot}"></span>{said}</span>'
+           f'<span>{html.escape(info)}</span></div>')
+    if size != "strip":
+        return f'<div class="pico-on pico-{size}">{pico_screen(pk, awake, rate)}{cap}</div>'
+    # the strip opens (hover, or click/tap: a hidden checkbox, so still no scripts) to the full
+    # screen and its details
+    n = len(awake)
+    num, unit = split_rate(rate)
+    tid = "pk-" + re.sub(r"[^a-z0-9]", "", (p.get("host") or p.get("ip") or "x").lower())[:24]
+    specs = [("Plugged into", p["name"]),
+             ("Last picture", when or "-"),
+             ("Screen", (kind or "-") + (", mounted upside down" if pk.get("flip") else "")),
+             ("Program", ("v" + pk["fw"]) if pk.get("fw") else "-")]
+    spec_html = "".join(f"<div><dt>{k}</dt><dd>{html.escape(v)}</dd></div>" for k, v in specs)
+    return (f'<div class="pico-on pico-strip pexp"><input type="checkbox" id="{tid}" class="ptg">'
+            f'<label for="{tid}" class="pstrip" title="Show the desk display"><span class="pt">THE HERD</span>'
+            f'<i>{n} DOCKIE{"S" if n != 1 else ""}</i><b>{html.escape(num)} {html.escape(unit)}</b>'
+            f'<span class="pchev" aria-hidden="true"></span></label>'
+            f'<div class="pmore"><div>{pico_screen(pk, awake, rate)}<dl class="pspec">{spec_html}</dl>'
+            f'<p class="phint">It gets a new picture every 3 minutes. <b>BOOTSEL</b> on the Pico: press to turn '
+            f'the picture round, hold 5 seconds to switch V3 / V4.</p></div></div>{cap}</div>')
 
 
 def picker_page(local_ip, live=False):
@@ -1097,8 +1127,7 @@ def picker_page(local_ip, live=False):
              ("Warmest", f"{hot['temp']:.0f} °C" if hot else "-", hot["name"] if hot else "")]
     facts_html = "".join(f'<div><span>{k}</span><b>{html.escape(v)}</b><small>{html.escape(s_)}</small></div>'
                          for k, v, s_ in facts)
-    cards = "".join(dev_card(p, here=p.get("me", False)) for p in every)
-    cards += "".join(pico_card(p, awake, rate) for p in every if p.get("pico") is not None and not p["asleep"])
+    cards = "".join(dev_card(p, p.get("me", False), awake, rate) for p in every)
     mining = any(p.get("state") == "mining" for p in awake)
     pulling = sorted((p for p in awake if _n(p["rate"]) > 0), key=lambda p: -_n(p["rate"]))
     share = "".join(f'<div style="flex-grow:{max(_n(p["rate"]) / rate, 0.04):.3f}"><i></i><b>{html.escape(p["name"])}</b>'
