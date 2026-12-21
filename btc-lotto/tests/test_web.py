@@ -333,12 +333,11 @@ def fake_wins(n):
 for f_ in ("alerted",):
     try: os.remove(os.path.join(web.WEB_DIR, f_))
     except OSError: pass
-cfg_ = web.load_cfg()
-if not cfg_.has_section("alert"): cfg_.add_section("alert")
-cfg_["alert"]["enabled"] = "no"; web.save_cfg(cfg_)
+tp_ = web.alert_topic(web.load_cfg(), make=True)
+web.alert_set(tp_, False)
 fake_wins(1)
 check(not web.alert_check() and not sent, "switched off: a win sends nothing anywhere")
-cfg_["alert"]["enabled"] = "yes"; web.save_cfg(cfg_)
+web.alert_set(tp_, True)
 check(not web.alert_check() and not sent, "wins from before it was switched on don't set it off")
 fake_wins(2)
 check(web.alert_check() and len(sent) == 1 and "WON" in sent[0][1], "a new win sends one alert")
@@ -352,7 +351,36 @@ check(web.alert_check() and len(sent) == 2, "...it tries again until it does")
 web.send_alert = real_send
 check(not web.send_alert("bad topic!", "t", "x"), "nothing is ever posted to a malformed channel name")
 web.read_stats = rs_keep
-cfg_["alert"]["enabled"] = "no"; web.save_cfg(cfg_)
+# one channel for all your Dockies
+cfg_ = web.load_cfg(); cfg_["miner"]["address"] = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"; web.save_cfg(cfg_)
+mine_ = web.owner_key()
+check(len(mine_) == 16 and "bc1" not in mine_ and web.alert_to_share()["own"] == mine_, "Dockies recognise each other by a scrambled form of the address")
+herd._al.update(get=web.alert_to_share, hook=web.alert_heard)
+pkt_ = herd.alert_packet()
+check(pkt_ and b"bc1q" not in pkt_ and len(pkt_) < herd.MAX_PACKET, "the shared channel message never carries the address itself")
+later_ = int(time.time()) + 5
+def al_(**k):
+    return json.dumps(dict({"dockie": 2, "ask": "alert", "id": "9" * 16, "topic": "dockie-fromtheother1", "on": 1,
+                            "at": later_, "own": mine_}, **k)).encode()
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "9" * 16, "name": "Other", "v": "2.1"}).encode(), "192.168.1.58"))
+check(herd.parse_alert(al_(), "8.8.8.8") is None, "a channel message from outside the home network is ignored")
+check(herd.parse_alert(al_(topic="bad topic/.."), "192.168.1.58") is None and herd.parse_alert(al_(at=int(time.time()) + 99999), "192.168.1.58") is None,
+      "...as is one with an odd channel name or a date in the future")
+check(not herd._heard_alert(herd.parse_alert(al_(id="7" * 16), "192.168.1.58")), "...or from a stranger, not a known Dockie")
+check(not herd._heard_alert(herd.parse_alert(al_(own="0" * 16), "192.168.1.58")) and web.alert_topic(web.load_cfg()) == tp_,
+      "a Dockie paying into a different address can't change the channel")
+check(not herd._heard_alert(herd.parse_alert(al_(at=5), "192.168.1.58")) and web.alert_topic(web.load_cfg()) == tp_,
+      "an older setting doesn't overwrite a newer one")
+conf_before = open(web.CONF).read()
+check(herd._heard_alert(herd.parse_alert(al_(), "192.168.1.58")) and web.alert_topic(web.load_cfg()) == "dockie-fromtheother1" and web.alert_on(),
+      "your other Dockie's newer channel is taken on automatically")
+check(open(web.CONF).read() == conf_before, "...without touching the settings file (so the miner isn't restarted)")
+check(not herd._heard_alert(herd.parse_alert(al_(), "192.168.1.58")), "...and only once")
+check("dockie-fromtheother1" in web.settings_page("x") and "any of my Dockies" in web.settings_page("x"), "the settings page shows the shared channel")
+herd._al.update(get=None, hook=None); herd._peers.pop("9" * 16, None)
+cfg_["miner"]["address"] = ""; web.save_cfg(cfg_)
+check(web.alert_to_share() is None, "with no Bitcoin address set, nothing is shared")
+web.alert_set(tp_, False)
 
 herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "9" * 16, "name": "Newer", "v": "99.1", "rate": 1e6,
                                      "total": 1e9}).encode(), "192.168.1.58"))

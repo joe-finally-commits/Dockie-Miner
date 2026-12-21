@@ -710,28 +710,55 @@ def ver_key(v):
 
 
 # ---------------- win alert (off until switched on) ----------------
+def alert_state(c=None):
+    """The win-alert setting: channel name, on/off and when it was last saved. Kept beside the PIN
+    (not in the settings file), so changing it - here or from another of your Dockies - never
+    restarts the miner."""
+    try:
+        with open(os.path.join(WEB_DIR, "alert.json")) as fh:
+            d = json.load(fh)
+        if isinstance(d, dict) and TOPIC_RE.match(str(d.get("topic", ""))):
+            return {"topic": d["topic"], "on": d.get("on") is True, "at": int(d.get("at") or 0)}
+    except (OSError, ValueError, TypeError):
+        pass
+    c = c or load_cfg()
+    t = c.get("alert", "topic", fallback="").strip()           # v2.0 kept these in the settings file
+    if not TOPIC_RE.match(t):
+        try:
+            t = open(os.path.join(WEB_DIR, "alert-topic")).read().strip()
+        except OSError:
+            t = ""
+    return {"topic": t if TOPIC_RE.match(t) else "",
+            "on": c.get("alert", "enabled", fallback="no").strip().lower() in ("yes", "true", "1", "on"), "at": 0}
+
+
+def alert_set(topic, on, at=None):
+    if not TOPIC_RE.match(topic or ""):
+        return False
+    path = os.path.join(WEB_DIR, "alert.json")
+    try:
+        os.makedirs(WEB_DIR, exist_ok=True)
+        with open(path + ".tmp", "w") as fh:
+            json.dump({"topic": topic, "on": bool(on), "at": int(at or time.time())}, fh)
+        os.chmod(path + ".tmp", 0o600)
+        os.replace(path + ".tmp", path)
+        return True
+    except OSError:
+        return False
+
+
 def alert_on(c=None):
-    c = load_cfg() if c is None else c
-    return c.get("alert", "enabled", fallback="no").strip().lower() in ("yes", "true", "1", "on")
+    return alert_state(c)["on"]
 
 
 def alert_topic(c, make=False):
-    """The secret channel name: the one saved in the settings, or else one made up at random the
-    first time the settings page is opened (kept beside the PIN, so opening the page doesn't touch
-    the settings file and restart the miner)."""
-    t = c.get("alert", "topic", fallback="").strip()
-    if TOPIC_RE.match(t):
+    """The secret channel name, or (make=True) one made up at random the first time the settings
+    page is opened."""
+    t = alert_state(c)["topic"]
+    if t or not make:
         return t
-    path = os.path.join(WEB_DIR, "alert-topic")
-    try:
-        t = open(path).read().strip()
-        if TOPIC_RE.match(t):
-            return t
-    except OSError:
-        pass
-    if not make:
-        return ""
     t = "dockie-" + "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(14))
+    path = os.path.join(WEB_DIR, "alert-topic")
     try:
         os.makedirs(WEB_DIR, exist_ok=True)
         with open(path, "w") as fh:
@@ -740,6 +767,32 @@ def alert_topic(c, make=False):
     except OSError:
         pass
     return t
+
+
+def owner_key(c=None):
+    """A scrambled form of the Bitcoin address: how Dockies tell they belong to the same person
+    without ever sending the address itself."""
+    c = c or load_cfg()
+    addr = c.get("miner", "address", fallback="").strip()
+    return hashlib.sha256(("dockie-owner:" + addr).encode()).hexdigest()[:16] if addr else ""
+
+
+def alert_to_share():
+    c = load_cfg()
+    a = alert_state(c)
+    own = owner_key(c)
+    return dict(a, own=own) if a["at"] and a["topic"] and own else None
+
+
+def alert_heard(topic, on, at, own):
+    """Another Dockie's win-alert setting: take it on if it's one of ours and newer than our own."""
+    c = load_cfg()
+    mine = owner_key(c)
+    if not mine or own != mine or not TOPIC_RE.match(topic or "") or at > time.time() + 300:
+        return False
+    if at <= alert_state(c)["at"]:
+        return False
+    return alert_set(topic, on, at)
 
 
 def send_alert(topic, title, text, tags="tada", priority="5"):
@@ -1382,7 +1435,7 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
         "auto_update": c.get("update", "auto", fallback="yes"),
         "herd": c.get("herd", "enabled", fallback="yes"),
         "shared": c.get("herd", "shared", fallback="yes"),
-        "alert": c.get("alert", "enabled", fallback="no"), "topic": alert_topic(c, make=True)}
+        "alert": "yes" if alert_on(c) else "no", "topic": alert_topic(c, make=True)}
     e = lambda k: html.escape(str(v.get(k, "")), quote=True)
     sel = lambda opts, cur: "".join(f'<option value="{html.escape(k)}"{" selected" if k == cur else ""}>{html.escape(t)}</option>'
                                     for k, t in opts.items())
@@ -1436,13 +1489,16 @@ To add one: set up another Pi the same way and give it the same Bitcoin address.
 pick. {shared_note(c)}</p></div>
 
 <div class="card"><h2>Win alert</h2>
-<label class="check"><input type="checkbox" name="alert" value="yes"{" checked" if v.get("alert") == "yes" else ""}>Send an alert to my phone if this Dockie wins</label>
+<label class="check"><input type="checkbox" name="alert" value="yes"{" checked" if v.get("alert") == "yes" else ""}>Send an alert to my phone if any of my Dockies wins</label>
 <ol class="steps"><li>Install the free <b>ntfy</b> app on your phone (iPhone or Android). No account needed.</li>
 <li>In the app tap <b>+</b> and type this secret channel name:</li></ol>
 <label for="topic">Channel name</label><input id="topic" name="topic" value="{e('topic')}" maxlength="64" autocapitalize="off" spellcheck="false" autocomplete="off">
 <p class="hint">Tick the box and press <b>Save settings</b>. The alert goes through ntfy.sh and only says that
 {html.escape(dsp.get("name", "Dockie"))} won - never your Bitcoin address. Anyone who knows the channel name could read it, so keep
-it to yourself. Use the same name on every Dockie to get them all in one place.</p>
+it to yourself.</p>
+<p class="hint"><b>One channel for all your Dockies:</b> save it here and your other Dockies (the ones paying into the same
+Bitcoin address, with <b>More Dockies</b> switched on) copy the channel name and the on/off switch within a minute or two.
+Change it on any one of them and the rest follow.</p>
 <button class="alt" formaction="/alert-test" formnovalidate>Send a test alert</button>
 <p class="hint">The test uses the channel name saved last, so save first if you changed it.</p></div>
 
@@ -1646,13 +1702,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 c.add_section("herd")
             c["herd"]["enabled"] = clean["herd"]
             c["herd"]["shared"] = clean["shared"]
-            if not c.has_section("alert"):
-                c.add_section("alert")
-            c["alert"]["enabled"] = clean["alert"]
-            if clean["topic"]:
-                c["alert"]["topic"] = clean["topic"]
+            was = alert_state(c)
+            want = {"topic": clean["topic"] or alert_topic(c, make=True), "on": clean["alert"] == "yes"}
+            c.remove_section("alert")
             save_cfg(c)
             start_herd()
+            if (was["topic"], was["on"]) != (want["topic"], want["on"]) or (want["on"] and not was["at"]):
+                alert_set(want["topic"], want["on"])
+            herd.tell_alert()
             if clean["new_pin"]:
                 set_pin(clean["new_pin"])
                 with lock:                       # new PIN logs everyone else out
@@ -1702,7 +1759,8 @@ def start_herd():
                                     lambda: load_cfg().get("display", "name", fallback="Dockie"),
                                     WEB_DIR, VERSION, os.path.join(WEB_DIR, "herd.json"),
                                     get_shared=lambda: shared_name() if shared_on() else None,
-                                    on_update=update_requested))
+                                    on_update=update_requested,
+                                    get_alert=alert_to_share, on_alert=alert_heard))
 
 
 def main():

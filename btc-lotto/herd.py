@@ -248,16 +248,12 @@ def _heard_ask(pid):
     return True
 
 
-def ask_update(name="this Dockie"):
-    """Tell every Dockie on the home network to update now. Sent a few times, as UDP can get lost."""
-    _ask.update(at=time.time(), by=name)
-    data = json.dumps({"dockie": 2, "ask": "update", "id": _me}, separators=(",", ":")).encode()
-
+def _send_soon(data, times=3):
     def go():
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            for _ in range(3):
+            for _ in range(times):
                 try:
                     s.sendto(data, ("255.255.255.255", PORT))
                 except OSError:
@@ -267,6 +263,71 @@ def ask_update(name="this Dockie"):
         except OSError:
             pass
     threading.Thread(target=go, daemon=True).start()
+
+
+def ask_update(name="this Dockie"):
+    """Tell every Dockie on the home network to update now. Sent a few times, as UDP can get lost."""
+    _ask.update(at=time.time(), by=name)
+    _send_soon(json.dumps({"dockie": 2, "ask": "update", "id": _me}, separators=(",", ":")).encode())
+
+
+# ---- one win-alert channel for all your Dockies ----
+# A Dockie whose owner has saved the win alert tells the others its channel name now and then.
+# Another Dockie takes it on only if it pays into the same Bitcoin address ("own" is a scrambled
+# form of the address, never the address itself) and the sender's setting is newer than its own.
+ALERT_EVERY = 60
+TOPIC = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+_al = {"get": None, "hook": None}
+
+
+def alert_packet():
+    try:
+        a = _al["get"]() if _al["get"] else None
+    except Exception:
+        a = None
+    if not a or not a.get("own") or not a.get("at") or not TOPIC.match(a.get("topic") or ""):
+        return None
+    return json.dumps({"dockie": 2, "ask": "alert", "id": _me, "topic": a["topic"], "on": 1 if a.get("on") else 0,
+                       "at": int(a["at"]), "own": a["own"]}, separators=(",", ":")).encode()
+
+
+def parse_alert(data, ip):
+    if len(data) > MAX_PACKET or not _from_home_network(ip):
+        return None
+    try:
+        m = json.loads(data.decode("utf-8", "strict"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(m, dict) or m.get("dockie") != 2 or m.get("ask") != "alert":
+        return None
+    pid, topic, own, at = m.get("id"), m.get("topic"), m.get("own"), m.get("at")
+    if not (isinstance(pid, str) and len(pid) == 16 and all(c in "0123456789abcdef" for c in pid)):
+        return None
+    if not (isinstance(topic, str) and TOPIC.match(topic)):
+        return None
+    if not (isinstance(own, str) and len(own) == 16 and all(c in "0123456789abcdef" for c in own)):
+        return None
+    if isinstance(at, bool) or not isinstance(at, int) or at <= 0 or at > time.time() + 300:
+        return None
+    return {"id": pid, "topic": topic, "on": m.get("on") in (1, True), "at": at, "own": own}
+
+
+def _heard_alert(a):
+    with _lock:
+        peer = _peers.get(a["id"])
+    if a["id"] == _me or not peer or time.time() - peer["seen"] > GONE or not _al["hook"]:
+        return False
+    try:
+        return bool(_al["hook"](a["topic"], a["on"], a["at"], a["own"]))
+    except Exception:
+        return False
+
+
+def tell_alert():
+    """Tell the other Dockies the win-alert setting straight away (after it's saved)."""
+    data = alert_packet()
+    if data:
+        _send_soon(data)
 
 
 def _listen(stop):
@@ -297,6 +358,10 @@ def _listen(stop):
             pid = parse_ask(data, addr[0])
             if pid:
                 _heard_ask(pid)
+            else:
+                a = parse_alert(data, addr[0])
+                if a:
+                    _heard_alert(a)
     s.close()
 
 
@@ -330,7 +395,16 @@ def hello_for(st, name, version):
 def _shout(stop, get_stats, get_name, version, snap_path):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    told = 0.0
     while not stop.is_set():
+        if time.time() - told >= ALERT_EVERY:
+            told = time.time()
+            al = alert_packet()
+            for t in (TARGETS if al else ()):
+                try:
+                    s.sendto(al, (t, PORT))
+                except OSError:
+                    pass
         st = {}
         try:
             st = get_stats() or {}
@@ -476,11 +550,13 @@ def shared_status():
     return st
 
 
-def start(get_stats, get_name, state_dir, version="?", snap_path=None, get_shared=None, on_update=None):
+def start(get_stats, get_name, state_dir, version="?", snap_path=None, get_shared=None, on_update=None,
+          get_alert=None, on_alert=None):
     """Begin shouting and listening (and, given get_shared, looking after the shared address).
     Returns the stop flag (set it to stop)."""
     my_id(state_dir)
     _ask["hook"] = on_update
+    _al.update(get=get_alert, hook=on_alert)
     stop = threading.Event()
     jobs = [lambda: _listen(stop), lambda: _shout(stop, get_stats, get_name, version, snap_path)]
     if get_shared:
