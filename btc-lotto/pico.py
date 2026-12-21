@@ -206,6 +206,20 @@ def important(st, h, name):
     return (len(rows), tuple(sorted(str(r.get("name")) for r in rows)), any(r.get("won") for r in rows))
 
 
+STATE = "/run/btc-lotto-pico/pico.json"     # read by the web page: which Dockie has a Pico on it
+
+
+def note(n):
+    """Tell this Dockie's web page (and so the herd) how many Pico displays are plugged in."""
+    try:
+        tmp = STATE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"on": n, "at": int(time.time())}, f)
+        os.replace(tmp, STATE)
+    except OSError:
+        pass
+
+
 def run():
     running = [True]
     signal.signal(signal.SIGTERM, lambda *_: running.__setitem__(0, False))
@@ -245,6 +259,7 @@ def run():
                     pc.close()
                     picos.pop(p, None)
                     print(f"herd display on {p} gone", flush=True)
+        note(len(picos))
         for _ in range(10):
             if running[0]:
                 time.sleep(1)

@@ -137,7 +137,7 @@ def parse(data, ip):
     return {"id": pid, "ip": ip, "name": name or "Dockie", "v": ver, "host": host,
             "temp": _num(m.get("temp"), 150) or None, "lim": _num(m.get("lim"), 150) or None,
             "cores": cores, "state": state, "mood": md, "hist": hist,
-            "pool": _clean(m.get("pool"), ".-_", 24),
+            "pool": _clean(m.get("pool"), ".-_", 24), "pico": m.get("pico") == 1,
             "lead": m.get("lead") is True or m.get("lead") == 1, "can": m.get("can") is True or m.get("can") == 1,
             "rate": _num(m.get("rate")), "total": _num(m.get("total")), "best": _num(m.get("best")),
             "up": _num(m.get("up"), 1e10), "won": 1 if m.get("won") else 0, "seen": time.time()}
@@ -383,6 +383,7 @@ def hello_for(st, name, version):
          "temp": round(_num(st.get("temp"), 150), 1) or None, "lim": round(_num(st.get("temp_limit"), 150)) or None,
          "cores": [int(_num(st.get("active_threads"), 256)), int(_num(st.get("threads"), 256))],
          "state": state_of(st), "mood": md if md in MOODS else "",
+         "pico": 1 if st.get("pico") else 0,
          "pool": (st.get("pool") or "").split(":")[0][:24],
          "hist": spark(st.get("history"))}
     data = json.dumps(m, separators=(",", ":")).encode()

@@ -135,7 +135,8 @@ data: some phone-charging cables only carry power, and then nothing appears.
 - **"Zzz"** means it hasn't heard from its Dockie for five minutes: check the Dockie is on and the
   cable is a data cable.
 
-Only one Dockie needs a Pico; it shows every Dockie it can see on the home network. A Dockie never
+Only one Dockie needs a Pico; it shows every Dockie it can see on the home network. From v2.6 the
+herd list and the shared dashboard mark the Dockie that has a Pico display plugged in. A Dockie never
 sends anything but a short hello to a USB device until that device answers as a herd display.
 **v2.5:** the first .uf2 never drove the screen (the Pico answered the Dockie but the screen stayed
 blank), and a Dockie that was switched on before a Pico was first plugged in could not open it. Both

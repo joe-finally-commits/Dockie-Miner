@@ -285,6 +285,27 @@ cfg_["herd"]["enabled"] = "no"; web.save_cfg(cfg_)
 check("The herd" not in web.status_page("x"), "turning the herd off hides it")
 cfg_["herd"]["enabled"] = "yes"; web.save_cfg(cfg_)
 check('name="herd"' in web.settings_page("x"), "settings has a switch for it")
+
+# which Dockie has a Pico herd display plugged in
+import tempfile as _tf
+_pd = _tf.mkdtemp(); web.PICO_STATE = os.path.join(_pd, "pico.json")
+check(not web.pico_on() and "Pico display" not in web.status_page("x"), "no Pico badge when none is plugged in")
+with open(web.PICO_STATE, "w") as _f: json.dump({"on": 1, "at": int(time.time())}, _f)
+check(web.pico_on() and web.herd_stats(web.load_cfg())["pico"] is True, "a plugged-in Pico is noticed and told to the herd")
+p_ = web.status_page("x")
+check(p_.count("Pico display") == 1 and "(this one) <span" in p_, "the herd list marks this Dockie as having the Pico")
+_was_me = herd._me; herd._me = herd._me or "d" * 16
+check(herd.parse(herd.hello_for(dict(web.herd_stats(web.load_cfg())), "Kitchen", "2.6"), "192.168.1.52")["pico"] is True,
+      "the hello packet carries it to the other Dockies")
+herd._me = _was_me
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "c" * 16, "name": "Shed", "v": "2.6", "pico": 1,
+                                     "rate": 1e5, "total": 1e10}).encode(), "192.168.1.53"))
+check(web.status_page("x").count("Pico display") == 2, "...and another Dockie's Pico shows on this one's list")
+check(web.picker_page("192.168.1.60").count('<span class="tag">Pico display</span>') == 2, "the shared dashboard shows both")
+with open(web.PICO_STATE, "w") as _f: json.dump({"on": 1, "at": int(time.time()) - 600}, _f)
+check(not web.pico_on(), "a Pico not heard of for a while is no longer shown")
+with open(web.PICO_STATE, "w") as _f: _f.write("rubbish")
+check(not web.pico_on(), "a broken state file is ignored")
 herd._peers.clear()
 
 # the shared address, in-process

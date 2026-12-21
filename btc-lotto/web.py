@@ -984,7 +984,7 @@ def dev_card(p, here=False):
                    f'<strong>{t:.0f} °C</strong></div>{temp_meter(t, lim)}</div>')
     co = p.get("cores")
     if co and co[1] and not asleep:
-        meters += (f'<div><div class="mrow"><span>Cores working</span><strong>{co[0]} of {co[1]}</strong></div>'
+        meters += (f'<div><div class="mrow"><span>Cores working{" · easing off to cool down" if co[0] < co[1] else ""}</span><strong>{co[0]} of {co[1]}</strong></div>'
                    f'{meter(co[0], 0, co[1], label=f"{co[0]} of {co[1]} cores")}</div>')
     sp = "" if asleep else sparkline(p.get("hist"))
     trend = f'<div class="trend"><div class="lab">Speed, last 12 hours</div>{sp}</div>' if sp else ""
@@ -995,7 +995,7 @@ def dev_card(p, here=False):
 <div class="device"><div class="eink"><div class="row1"><span>{nm}&gt;</span><span>{"○" if asleep or state in ("stopped", "looking") else "●"} v{html.escape(p["v"])}</span></div>
 <div class="mid"><div class="face{"" if asleep else " blink"}"><div{"" if asleep else ' class="glance"'}>{eyes}</div></div><div class="right">{right}</div></div>
 <div class="row2"><span>{html.escape(where)}</span></div></div></div>
-<div class="db"><div class="ds">{chip(state)}{'<span class="tag">Answering here</span>' if here else ""}</div>
+<div class="db"><div class="ds">{chip(state)}{'<span class="tag">Answering here</span>' if here else ""}{'<span class="tag">Pico display</span>' if p.get("pico") and not asleep else ""}</div>
 {trend}{f'<div class="meters">{meters}</div>' if meters else ""}
 <dl class="mini">{mini_html}</dl><div class="spacer"></div>
 <a class="pick btn manage" href="{html.escape(link_for(p), quote=True)}">{LOCK}Manage {nm}</a></div>
@@ -1014,7 +1014,7 @@ def picker_page(local_ip, live=False):
             "lim": temp_limit(c),
             "cores": [int(_n(st.get("active_threads"))), int(_n(st.get("threads")))],
             "state": herd.state_of(st), "mood": mood(st) if st else "", "hist": herd.spark(st.get("history")),
-            "asleep": False, "me": True}
+            "asleep": False, "me": True, "pico": pico_on()}
     others = herd.peers() if herd_on(c) else []
     every = sorted([mine] + others, key=lambda p: (p["asleep"], p["name"].lower()))
     awake = [p for p in every if not p["asleep"]]
@@ -1322,7 +1322,8 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
     if hp:
         ht = herd.totals(st)
         rows = "".join(
-            f'<tr><td>{"💤 " if p["asleep"] else ""}<a href="{html.escape(link_for(p), quote=True)}">{html.escape(p["name"])}</a></td>'
+            f'<tr><td>{"💤 " if p["asleep"] else ""}<a href="{html.escape(link_for(p), quote=True)}">{html.escape(p["name"])}</a>'
+            f'{PICO_TAG if p.get("pico") and not p["asleep"] else ""}</td>'
             f'<td>{html.escape(short(p["rate"], "H/s") if not p["asleep"] else "asleep")}</td>'
             f'<td>{html.escape(words(p["total"], True))}</td><td>v{html.escape(p["v"])}</td></tr>' for p in hp)
         ho = odds(dict(st, hashrate=ht["rate"]))
@@ -1333,7 +1334,7 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 <div class="tile"><span>Chance together</span><b>{html.escape("1 in " + words(1 / ho[0]) if ho else "-")}</b><small>of a win today</small></div>
 <div class="tile"><span>Awake</span><b>{ht["count"]} of {len(hp) + 1}</b><small>Dockies on your network</small></div></div>
 <table class="herd"><tr><th>Dockie</th><th>Speed</th><th>Guesses</th><th></th></tr>
-<tr class="me"><td>{n} (this one)</td><td>{html.escape(short(st.get("hashrate", 0), "H/s"))}</td>
+<tr class="me"><td>{n} (this one){PICO_TAG if pico_on() else ""}</td><td>{html.escape(short(st.get("hashrate", 0), "H/s"))}</td>
 <td>{html.escape(words(st.get("lifetime_hashes", 0), True))}</td><td>v{html.escape(VERSION)}</td></tr>
 {rows}</table>
 <p class="hint">Found by themselves on your home network. Click a name to open that one's page,
@@ -1804,9 +1805,24 @@ def update_requested():
         pass
 
 
+PICO_STATE = "/run/btc-lotto-pico/pico.json"
+PICO_TAG = ' <span class="tag">Pico display</span>'
+
+
+def pico_on():
+    """Is a Pico herd display plugged into this Dockie right now? (pico.py notes it every few seconds.)"""
+    try:
+        with open(PICO_STATE) as f:
+            s = json.load(f)
+        return bool(s.get("on")) and abs(time.time() - float(s.get("at", 0))) < 90
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
 def herd_stats(c):
-    """What this Dockie tells the others: its stats, plus the temperature it eases off at."""
-    return dict(read_stats(c) or {}, temp_limit=temp_limit(c))
+    """What this Dockie tells the others: its stats, the temperature it eases off at, and whether a
+    Pico herd display is plugged into it."""
+    return dict(read_stats(c) or {}, temp_limit=temp_limit(c), pico=pico_on())
 
 
 def start_herd():

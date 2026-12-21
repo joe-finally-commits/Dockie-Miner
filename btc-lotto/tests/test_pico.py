@@ -55,6 +55,17 @@ check(True, "very long names and big speeds still draw")
 won = pico.desk_screen(stats(), {"peers": [peer("Shed", 1e5, won=1)]}, "Kitchen")
 check(won.size == (250, 122), "if any Dockie wins, the whole screen says so")
 
+# --- telling the web page a Pico is plugged in ----------------------------------------------------
+_sd = tempfile.mkdtemp(); pico.STATE = os.path.join(_sd, "pico.json")
+pico.note(1)
+import json as _json
+with open(pico.STATE) as _f:
+    _s = _json.load(_f)
+check(_s["on"] == 1 and abs(_s["at"] - time.time()) < 5 and not os.path.exists(pico.STATE + ".tmp"),
+      "pico.py notes for the web page that a Pico is plugged in")
+pico.STATE = "/nonexistent-dir/pico.json"; pico.note(1)
+check(True, "...and carries on quietly if it can't")
+
 # --- packing: 250 x 128, columns of 8 pixels, white = 1 ------------------------------------------
 probe = Image.new("1", (250, 122), 255)
 for x, y in ((0, 0), (249, 0), (0, 121), (100, 37)):
