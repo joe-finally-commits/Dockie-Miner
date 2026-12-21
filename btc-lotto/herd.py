@@ -205,6 +205,70 @@ def snapshot(path, own, name, version):
         pass
 
 
+# ---- "update all": one Dockie asks the rest to install the official update now ----
+# The request carries nothing but "please update": each Dockie then fetches the same published
+# version it would have installed by itself overnight. It is only listened to from the home
+# network, from a Dockie we already know, and at most once every ten minutes.
+ASK_EVERY = 600
+_ask = {"at": 0.0, "by": "", "hook": None}
+
+
+def update_asked():
+    """When an "update all" last went round (0 if never), and who asked."""
+    return _ask["at"], _ask["by"]
+
+
+def parse_ask(data, ip):
+    if len(data) > 200 or not _from_home_network(ip):
+        return None
+    try:
+        m = json.loads(data.decode("utf-8", "strict"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(m, dict) or m.get("dockie") != 2 or m.get("ask") != "update":
+        return None
+    pid = m.get("id")
+    if not (isinstance(pid, str) and len(pid) == 16 and all(c in "0123456789abcdef" for c in pid)):
+        return None
+    return pid
+
+
+def _heard_ask(pid):
+    now = time.time()
+    with _lock:
+        peer = _peers.get(pid)
+    if pid == _me or not peer or now - peer["seen"] > GONE or now - _ask["at"] < ASK_EVERY:
+        return False
+    _ask.update(at=now, by=peer["name"])
+    if _ask["hook"]:
+        try:
+            _ask["hook"]()
+        except Exception:
+            pass
+    return True
+
+
+def ask_update(name="this Dockie"):
+    """Tell every Dockie on the home network to update now. Sent a few times, as UDP can get lost."""
+    _ask.update(at=time.time(), by=name)
+    data = json.dumps({"dockie": 2, "ask": "update", "id": _me}, separators=(",", ":")).encode()
+
+    def go():
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            for _ in range(3):
+                try:
+                    s.sendto(data, ("255.255.255.255", PORT))
+                except OSError:
+                    pass
+                time.sleep(1.5)
+            s.close()
+        except OSError:
+            pass
+    threading.Thread(target=go, daemon=True).start()
+
+
 def _listen(stop):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -229,6 +293,10 @@ def _listen(stop):
         p = parse(data, addr[0])
         if p and p["id"] != _me:                      # ignore our own shout coming back
             remember(p)
+        elif not p:
+            pid = parse_ask(data, addr[0])
+            if pid:
+                _heard_ask(pid)
     s.close()
 
 
@@ -408,10 +476,11 @@ def shared_status():
     return st
 
 
-def start(get_stats, get_name, state_dir, version="?", snap_path=None, get_shared=None):
+def start(get_stats, get_name, state_dir, version="?", snap_path=None, get_shared=None, on_update=None):
     """Begin shouting and listening (and, given get_shared, looking after the shared address).
     Returns the stop flag (set it to stop)."""
     my_id(state_dir)
+    _ask["hook"] = on_update
     stop = threading.Event()
     jobs = [lambda: _listen(stop), lambda: _shout(stop, get_stats, get_name, version, snap_path)]
     if get_shared:

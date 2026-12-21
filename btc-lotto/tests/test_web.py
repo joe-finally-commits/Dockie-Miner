@@ -314,6 +314,73 @@ p_ = web.status_page("x")
 check('class="enter"' in p_ and 'class="enter"' not in web.status_page("x", live=True),
       "status page: entrance animation on arrival only")
 check("Speed now" in p_ and 'class="fig"' in p_, "status page leads with one big speed figure")
+# v2.0: win alert, update all, guide
+sp = web.settings_page("x")
+check('name="alert"' in sp and 'name="alert" value="yes" checked' not in sp and 'name="topic" value="dockie-' in sp,
+      "win alert is off until switched on, with a random channel name ready")
+check(web.alert_topic(web.load_cfg()) == web.alert_topic(web.load_cfg(), make=True), "the channel name stays the same between visits")
+clean_, err_ = web.validate({"name": ["Dockie"], "address": [""], "pool1": ["public-pool.io:21496"], "pool2": [""],
+                             "worker": ["lotto"], "threads": ["1"], "temp_limit": ["75"], "model": ["none"], "extra": ["15"],
+                             "alert": ["yes"], "topic": ["my topic/../x"]})
+check(err_ and clean_["topic"] == "", "a channel name with odd characters is refused")
+sent = []
+real_send = web.send_alert
+web.send_alert = lambda topic, title, text, **k: sent.append((topic, title, text)) or True
+rs_keep = web.read_stats
+base_ = dict(web.read_stats(web.load_cfg()) or {})
+def fake_wins(n):
+    web.read_stats = lambda c: dict(base_, block_found=True, blocks=n)
+for f_ in ("alerted",):
+    try: os.remove(os.path.join(web.WEB_DIR, f_))
+    except OSError: pass
+cfg_ = web.load_cfg()
+if not cfg_.has_section("alert"): cfg_.add_section("alert")
+cfg_["alert"]["enabled"] = "no"; web.save_cfg(cfg_)
+fake_wins(1)
+check(not web.alert_check() and not sent, "switched off: a win sends nothing anywhere")
+cfg_["alert"]["enabled"] = "yes"; web.save_cfg(cfg_)
+check(not web.alert_check() and not sent, "wins from before it was switched on don't set it off")
+fake_wins(2)
+check(web.alert_check() and len(sent) == 1 and "WON" in sent[0][1], "a new win sends one alert")
+check("bc1" not in sent[0][1] + sent[0][2], "...which never contains the Bitcoin address")
+check(not web.alert_check() and len(sent) == 1, "...and only once")
+web.send_alert = lambda *a, **k: False
+fake_wins(3)
+check(not web.alert_check(), "if the alert can't get out...")
+web.send_alert = lambda topic, title, text, **k: sent.append((topic, title, text)) or True
+check(web.alert_check() and len(sent) == 2, "...it tries again until it does")
+web.send_alert = real_send
+check(not web.send_alert("bad topic!", "t", "x"), "nothing is ever posted to a malformed channel name")
+web.read_stats = rs_keep
+cfg_["alert"]["enabled"] = "no"; web.save_cfg(cfg_)
+
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "9" * 16, "name": "Newer", "v": "99.1", "rate": 1e6,
+                                     "total": 1e9}).encode(), "192.168.1.58"))
+pk = web.picker_page("192.168.1.60")
+check("Update available: v99.1" in pk and "/update-all" in pk and "<form" not in pk,
+      "the dashboard offers Update all when a Dockie is behind - as a link, still no forms")
+ua = web.update_all_page("tok")
+check('action="/update-all"' in ua and 'value="tok"' in ua, "the Update all page asks to confirm, with a CSRF token")
+check('name="next" value="update-all"' in web.login_page(nxt="update-all") and 'name="next"' not in web.login_page(nxt="http://evil"),
+      "login remembers you were heading to Update all (and nothing else)")
+got = []
+herd._ask.update(at=0.0, hook=lambda: got.append(1))
+ask = json.dumps({"dockie": 2, "ask": "update", "id": "9" * 16}).encode()
+check(herd.parse_ask(ask, "8.8.8.8") is None, "an update request from outside the home network is ignored")
+check(herd.parse_ask(ask, "192.168.1.58") == "9" * 16 and herd.parse(ask, "192.168.1.58") is None,
+      "an update request is its own kind of message (older Dockies ignore it)")
+check(not herd._heard_ask("7" * 16) and not got, "a request from a stranger (not a known Dockie) does nothing")
+check(herd._heard_ask("9" * 16) and got == [1], "a request from a known Dockie starts the update")
+check(not herd._heard_ask("9" * 16) and got == [1], "...at most once every ten minutes")
+check("Updating your Dockies" in web.picker_page("192.168.1.60"), "the dashboard then shows progress")
+herd._ask.update(at=0.0, hook=None)
+herd._peers.pop("9" * 16, None)
+
+g = web.guide_page("x")
+check(g.count('class="hot"') >= 8 and 'id="g-speed"' in g and 'href="#g-speed"' in g and "<script" not in g,
+      "the guide has a tappable picture of the screen (plain links, no scripts)")
+check(g.count('class="mood"') == 10 and "Closest guess" in g and "Practice guesses" in g, "...every mood, and the words explained")
+check("<form" not in web.guide_page(None), "the guide at the shared address has no forms")
 lp = web.login_page()
 check('class="narrow"' in lp and "Unlock" in lp and "<script" not in lp, "login is a small centred card")
 p_ = web.status_page("x")

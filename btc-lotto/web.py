@@ -18,6 +18,7 @@ from moods import MOOD_WORDS, duration, human as short, long_duration, mood, odd
 from eyes import svg_eyes  # noqa: E402
 import herd  # noqa: E402
 from urllib.parse import parse_qs
+import urllib.request
 
 CONF = os.environ.get("BTC_LOTTO_CONF", "/etc/btc-lotto/btc-lotto.ini")
 WEB_DIR = os.environ.get("BTC_LOTTO_WEB_DIR", "/var/lib/btc-lotto-web")
@@ -30,6 +31,8 @@ ADDR_RE = re.compile(r"^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,
 HOST_RE = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 NAME_RE = re.compile(r"^[A-Za-z0-9 _-]{1,12}$")
 WORKER_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+TOPIC_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+NTFY = "https://ntfy.sh/"        # the only place a win alert is ever sent (free, no account)
 EXTRAS = {"off": "Never - home screen only", "5": "Every 5 minutes", "15": "Every 15 minutes",
           "30": "Every 30 minutes", "60": "Every hour"}
 MODELS = {"epd2in13_V4": "Waveshare 2.13\" V4 (current)", "epd2in13_V3": "Waveshare 2.13\" V3 (older)",
@@ -290,6 +293,11 @@ def validate(form):
     out["auto_update"] = "yes" if f.get("auto_update") == "yes" else "no"
     out["herd"] = "yes" if f.get("herd") == "yes" else "no"
     out["shared"] = "yes" if f.get("shared") == "yes" else "no"
+    out["alert"] = "yes" if f.get("alert") == "yes" else "no"
+    tp = f.get("topic", "").strip()
+    if tp and not TOPIC_RE.match(tp):
+        e.append("Alert channel name: 8-64 letters, numbers, - or _ (no spaces).")
+    out["topic"] = tp if TOPIC_RE.match(tp) else ""
     np = f.get("new_pin", "")
     if np and not (np.isdigit() and 6 <= len(np) <= 8):
         e.append("New PIN must be 6-8 digits.")
@@ -477,6 +485,32 @@ a.manage:hover{background:var(--ink);color:var(--bg);border-color:var(--ink);fil
 .note{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:14px;margin:22px 4px 0;max-width:80ch}
 .note .lock{margin-top:3px}
 
+.ul{margin:12px 0 0;padding:0;list-style:none;font-size:14px}
+.ul li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+a.ua{display:inline-flex;align-items:center;gap:8px;width:auto;padding:12px 20px;margin-top:12px}
+ol.steps{margin:10px 0 0;padding-left:20px;color:var(--muted);font-size:14px}ol.steps li{margin:4px 0}
+/* guide */
+a.hot{color:inherit;text-decoration:none;border-radius:6px;padding:0 2px;margin:0 -2px;transition:background .2s}
+a.hot:hover,a.hot:focus{background:rgba(217,98,43,.22);outline:none}
+a.hot i{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--accent);color:#fff;
+font:700 10px system-ui,sans-serif;font-style:normal;vertical-align:middle;margin-left:4px;animation:pop 2.4s ease-in-out infinite}
+.gdev{max-width:560px;margin:0 auto}.gdev .face{width:clamp(110px,30vw,160px)}.gdev .face a{display:block;position:relative}
+.gdev .face a i{position:absolute;right:-4px;top:-2px;margin:0}
+.gdev .row2{flex-wrap:wrap;gap:2px 10px}.gdev .row2 span{white-space:nowrap}
+.gis{display:grid;gap:10px;margin-top:16px}@media(min-width:820px){.gis{grid-template-columns:1fr 1fr}}
+.gi{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card);
+scroll-margin-top:16px;transition:border-color .3s,background .3s}
+.gi:target{border-color:var(--accent);background:var(--soft);animation:flash 1.2s ease-out}
+.gi .num{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 12px system-ui,sans-serif}
+.gi b{display:block}.gi p{margin:3px 0 0;color:var(--muted);font-size:14px}
+.moods{display:grid;gap:10px}@media(min-width:820px){.moods{grid-template-columns:1fr 1fr}}
+.mood{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--card)}
+.mood .face{width:84px;background:var(--eink);border-radius:10px;padding:4px 6px}
+.mood b{display:block}.mood p{margin:2px 0 0;color:var(--muted);font-size:14px}.mood em{color:var(--ink)}
+dl.terms{margin:0;display:grid;gap:14px}@media(min-width:820px){dl.terms{grid-template-columns:1fr 1fr;gap:16px 28px}}
+dl.terms dt{font-weight:750}dl.terms dd{margin:3px 0 0;color:var(--muted);font-size:14px}
+@keyframes pop{0%,80%,100%{transform:scale(1)}90%{transform:scale(1.25)}}
+@keyframes flash{from{box-shadow:0 0 0 6px var(--soft)}to{box-shadow:0 0 0 0 transparent}}
 /* key/value lists, misc */
 .kv{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;margin:0;font-size:15px}.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:650}
 .big{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:2px 0 8px}
@@ -562,7 +596,8 @@ def top(name, tab, extra=""):
         return f'<div class="top">{brand}{extra}</div>'
     on = lambda t: ' class="on"' if t == tab else ""
     return (f'<div class="top">{brand}{extra}<nav class="tabs">'
-            f'<a href="/"{on("status")}>Status</a><a href="/settings"{on("settings")}>Settings</a></nav></div>')
+            f'<a href="/"{on("status")}>Status</a><a href="/settings"{on("settings")}>Settings</a>'
+            f'<a href="/help"{on("help")}>Guide</a></nav></div>')
 
 
 def footer(csrf):
@@ -642,7 +677,7 @@ def ticker():
     return f'<div class="ticker" aria-hidden="true"><span>{s}&nbsp;&nbsp;·&nbsp;&nbsp;{s}&nbsp;&nbsp;·&nbsp;&nbsp;</span></div>'
 
 
-def login_page(msg=""):
+def login_page(msg="", nxt=""):
     c = load_cfg()
     name = c.get("display", "name", fallback="Dockie")
     n = html.escape(name)
@@ -652,7 +687,7 @@ def login_page(msg=""):
 <div class="small">Type the PIN to come in.</div></div></div></div></div>
 <div class="card">
 {f'<div class="err">{html.escape(msg)}</div>' if msg else ''}
-<form method="post" action="/login"><label for="pin">PIN</label>
+<form method="post" action="/login">{'<input type="hidden" name="next" value="update-all">' if nxt == "update-all" else ""}<label for="pin">PIN</label>
 <input id="pin" name="pin" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="8" autofocus required>
 <p class="hint">It was on {n}'s screen when you first set it up. Forgotten it? On the Pi run:
 <code>sudo cat /var/lib/btc-lotto-web/pin</code></p>
@@ -667,6 +702,153 @@ try:
 except OSError:
     VERSION = "?"
 UPDATE_STATUS = os.environ.get("BTC_LOTTO_UPDATE_STATUS", "/var/lib/btc-lotto-update/status.json")
+
+
+def ver_key(v):
+    """'1.10' -> (1, 10), so versions compare as numbers."""
+    return tuple(int(x) for x in re.findall(r"\d+", str(v))[:4]) or (0,)
+
+
+# ---------------- win alert (off until switched on) ----------------
+def alert_on(c=None):
+    c = load_cfg() if c is None else c
+    return c.get("alert", "enabled", fallback="no").strip().lower() in ("yes", "true", "1", "on")
+
+
+def alert_topic(c, make=False):
+    """The secret channel name: the one saved in the settings, or else one made up at random the
+    first time the settings page is opened (kept beside the PIN, so opening the page doesn't touch
+    the settings file and restart the miner)."""
+    t = c.get("alert", "topic", fallback="").strip()
+    if TOPIC_RE.match(t):
+        return t
+    path = os.path.join(WEB_DIR, "alert-topic")
+    try:
+        t = open(path).read().strip()
+        if TOPIC_RE.match(t):
+            return t
+    except OSError:
+        pass
+    if not make:
+        return ""
+    t = "dockie-" + "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(14))
+    try:
+        os.makedirs(WEB_DIR, exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(t)
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return t
+
+
+def send_alert(topic, title, text, tags="tada", priority="5"):
+    """Post one short message to the channel. It never contains the Bitcoin address."""
+    if not TOPIC_RE.match(topic or ""):
+        return False
+    try:
+        req = urllib.request.Request(NTFY + topic, data=text.encode(), method="POST",
+                                     headers={"Title": title.encode("ascii", "ignore").decode(), "Tags": tags,
+                                              "Priority": priority, "User-Agent": "dockie"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return 200 <= r.status < 300
+    except Exception:
+        return False
+
+
+def alert_check():
+    """Send the win alert once per win; keep trying until it gets through. Returns True if sent."""
+    c = load_cfg()
+    n = wins(read_stats(c) or {})
+    mark = os.path.join(WEB_DIR, "alerted")
+    try:
+        done = int(open(mark).read().strip() or 0)
+    except (OSError, ValueError):
+        done = None
+    def note(v):
+        try:
+            os.makedirs(WEB_DIR, exist_ok=True)
+            with open(mark, "w") as fh:
+                fh.write(str(v))
+        except OSError:
+            pass
+    if done is None or not alert_on(c):      # first run, or switched off: wins so far don't count
+        if done != n:
+            note(n)
+        return False
+    if n <= done:
+        return False
+    name = c.get("display", "name", fallback="Dockie")
+    if send_alert(alert_topic(c), f"{name} WON a Bitcoin block!",
+                  "Check your wallet. About 3.125 BTC is on its way."):
+        note(n)
+        return True
+    return False
+
+
+def alert_watch():
+    while True:
+        try:
+            alert_check()
+        except Exception:
+            pass
+        time.sleep(30)
+
+
+# ---------------- update all ----------------
+def herd_versions(c, local_ip=""):
+    """Every awake Dockie with its version, the newest version known, and who is behind."""
+    mine = {"name": c.get("display", "name", fallback="Dockie"), "v": VERSION, "me": True}
+    every = [mine] + [p for p in (herd.peers() if herd_on(c) else []) if not p["asleep"]]
+    newest = max([str(read_update().get("latest_version") or "")] + [p["v"] for p in every], key=ver_key)
+    behind = [p for p in every if ver_key(p["v"]) < ver_key(newest)]
+    return every, newest, behind
+
+
+def my_link(local_ip=""):
+    h = herd.my_host()
+    return f"http://{h}.local" if h else f"http://{local_ip}"
+
+
+def fleet_banner(c, action):
+    """The 'Update all' banner. action: HTML for the button (a link on the shared page, a form
+    once logged in), or '' to show progress only."""
+    every, newest, behind = herd_versions(c)
+    at, by = herd.update_asked()
+    busy = time.time() - at < 900
+    if not behind or len(every) < 2:
+        return ""
+    rows = "".join(f'<li><span>{html.escape(p["name"])}</span><span>'
+                   + (f'v{html.escape(p["v"])} → v{html.escape(newest)}' + (" · installing..." if busy else "")
+                      if p in behind else f'v{html.escape(p["v"])} ✓ up to date') + '</span></li>' for p in every)
+    if busy:
+        return (f'<div class="upd busy"><b>Updating your Dockies...</b><ul class="ul">{rows}</ul>'
+                f'<p>Each one fetches the update itself and keeps mining meanwhile. This takes a few minutes.</p></div>')
+    return (f'<div class="upd new"><div class="uh"><span class="pill">NEW</span><b>Update available: v{html.escape(newest)}</b></div>'
+            f'<p>{len(behind)} of your {len(every)} Dockies {"is" if len(behind) == 1 else "are"} behind.</p>'
+            f'<ul class="ul">{rows}</ul>{action}</div>')
+
+
+def update_all_page(csrf):
+    c = load_cfg()
+    name = c.get("display", "name", fallback="Dockie")
+    every, newest, behind = herd_versions(c)
+    rows = "".join(f'<li><span>{html.escape(p["name"])}</span><span>v{html.escape(p["v"])}'
+                   f'{" → v" + html.escape(newest) if p in behind else " ✓"}</span></li>' for p in every)
+    body = f"""{top(name, "status")}
+<div class="card" style="max-width:640px;margin:0 auto 16px"><h2>Update all your Dockies</h2>
+<p style="margin:0">{name_html(name)} will tell every Dockie on your home network to install the newest official
+version now{f" (v{html.escape(newest)})" if behind else ""}. They carry on mining, and each one puts its old version back
+by itself if anything goes wrong.</p>
+<ul class="ul">{rows}</ul>
+<form method="post" action="/update-all"><input type="hidden" name="csrf" value="{csrf}">
+<button>Update all {len(every)} now</button></form>
+<a class="btn alt" href="/">Not now</a></div>{footer(csrf)}"""
+    return page(f"{name} - update all", body)
+
+
+def name_html(name):
+    return html.escape(name)
 
 
 def link_for(p):
@@ -752,6 +934,7 @@ def picker_page(local_ip, live=False):
     share_html = (f'<div class="sr"><div class="lab">Who is pulling what</div><div class="share" role="img" '
                   f'aria-label="Each Dockie\'s share of the speed">{share}</div></div>') if len(pulling) > 1 else ""
     body = f"""{top("Your Dockies", None, f'<span class="chip good"><span class="dot good pulse"></span>{len(awake)} awake</span>')}
+{fleet_banner(c, f'<a class="btn ua" href="{html.escape(my_link(local_ip), quote=True)}/update-all">{LOCK}Update all</a><p>Asks for one PIN, then every Dockie installs the update. They keep mining while it happens.</p>')}
 <div class="slab"><div class="sg"><div><div class="lab"><span class="dot {"good pulse" if mining else "off"}"></span>All of them together</div>
 <div class="fig">{html.escape(num)}<span class="u">{html.escape(unit)}</span></div>
 <div class="sub">{html.escape(words(rate))} guesses a second, all paying into your Bitcoin address</div></div>
@@ -762,7 +945,8 @@ def picker_page(local_ip, live=False):
 <p class="note">{LOCK}<span>You're at <b>{html.escape(sh)}.local</b>, the address all your Dockies share - whichever one
 is switched on answers it. Looking is free; to change anything, tap <b>Manage</b> and type that Dockie's PIN.
 Tick "Remember me" and you'll only type it once per phone or computer.</span></p>
-<footer>Dockie v{html.escape(VERSION)} · only reachable on your home network · updates itself every 30 seconds</footer>"""
+<footer>Dockie v{html.escape(VERSION)} · only reachable on your home network · updates itself every 30 seconds ·
+<a href="/help">What does it all mean?</a></footer>"""
     return page("Your Dockies", body, refresh=30, live=live)
 
 
@@ -939,7 +1123,7 @@ def chart(points, fmt, label, unit_note, floor=None, ceil=None):
             f'<div class="ax"><span>24 h ago</span><span>{unit_note}</span><span>now</span></div></div>')
 
 
-def status_page(csrf, rotated=False, seen=False, live=False):
+def status_page(csrf, rotated=False, seen=False, live=False, updating=False):
     c = load_cfg()
     name = c.get("display", "name", fallback="Dockie")
     addr = c.get("miner", "address", fallback="").strip()
@@ -1095,7 +1279,10 @@ the same Bitcoin address.</p></div>"""
     auto = c.get("update", "auto", fallback="yes").strip().lower() in ("yes", "true", "1", "on")
     ask_for_update_check()
     fast = update_state()[0] in ("checking", "installing")
-    body = f"""{top(name, "status")}{update_banner(csrf, name, auto)}{msgs}
+    fleet = fleet_banner(c, '<a class="btn ua" href="/update-all">Update all</a>') if herd_on(c) else ""
+    if updating:
+        msgs += '<div class="ok">Asked every Dockie to update. Give them a few minutes.</div>'
+    body = f"""{top(name, "status")}{update_banner(csrf, name, auto)}{fleet}{msgs}
 <div class="layout"><div class="side">{win}{eink}{payout}</div>
 <div class="mainc">{hero}
 <div class="tiles">{tiles_html}</div>
@@ -1109,7 +1296,80 @@ the same Bitcoin address.</p></div>"""
     return page(f"{name} - status", body, refresh=5 if fast else 15, live=live)
 
 
-def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checking=False):
+MOOD_WHEN = {
+    "work": "The normal look: mining, nothing special happening.",
+    "happy": "For 5 minutes after the pool accepts a practice guess.",
+    "proud": "For 10 minutes after a new closest guess.",
+    "lucky": "A new closest guess within the last day.",
+    "grumpy": "No new closest guess for 3 days.",
+    "glum": "No new closest guess for a week.",
+    "hot": "Hotter than 72 °C. It rests some cores until it cools.",
+    "sleepy": "Not connected to a pool yet (just started, or Wi-Fi dropped).",
+    "lost": "Hasn't reached any pool for over 15 minutes. Check the internet.",
+    "party": "It found a block! Stays until you press \"I've checked my wallet\".",
+}
+
+
+def guide_page(csrf):
+    """What everything on Dockie's screen and on these pages means. Tap a part of the screen to
+    jump to its explanation (plain links, no scripts)."""
+    c = load_cfg()
+    name = c.get("display", "name", fallback="Dockie")
+    n = html.escape(name)
+    hot = lambda key, num, inner: f'<a class="hot" href="#g-{key}">{inner}<i>{num}</i></a>'
+    parts = [
+        ("name", f"{n}> day 12", "Its name, and how many days since it was first switched on."),
+        ("link", "● and the clock", "A filled dot means it is connected to a pool and mining. A hollow ring means it isn't connected right now."),
+        ("eyes", "The eyes", "Its mood. They blink and glance about so you can see it's alive. Every mood is listed below."),
+        ("speed", "Speed (MH/s)", "How many guesses it makes each second. kH/s is thousands a second, MH/s is millions. More is better, but it's still a lottery."),
+        ("total", "Total", "Every guess it has ever made, added up since day one. bn is billions."),
+        ("say", "What it's saying", "Just chat, to match its mood. It changes every minute or so and never means you need to do anything."),
+        ("up", "UP 2.0d", "How long it has been running since it last restarted (d = days, h = hours, m = minutes)."),
+        ("temp", "53°C and 4/4 cores", "How warm the chip is, and how many of its 4 cores are working. If it gets too warm it rests a core or two - that's normal."),
+        ("pool", "Pool and version", "The pool it is talking to, and which version of Dockie it is running."),
+    ]
+    num = {k: i + 1 for i, (k, _, _) in enumerate(parts)}
+    dev = f"""<div class="device gdev"><div class="eink"><div class="row1"><span>{hot("name", num["name"], f"{n}&gt; day 12")}</span>
+<span>{hot("link", num["link"], "● 14:05")}</span></div>
+<div class="mid"><div class="face"><a class="hot" href="#g-eyes" aria-label="The eyes">{svg_eyes("lucky")}<i class="hs">{num["eyes"]}</i></a></div>
+<div class="right"><div class="rate">{hot("speed", num["speed"], "1.23MH/s")}</div>
+<div class="small">1.23m guesses/sec</div>
+<div class="small">{hot("total", num["total"], "total <b>320bn</b>")}</div>
+<div class="say">{hot("say", num["say"], "Today's my day, I can feel it")}</div></div></div>
+<div class="row2"><span>{hot("up", num["up"], "UP 2.0d")} {hot("temp", num["temp"], "53°C 4/4 cores")}</span>
+<span>{hot("pool", num["pool"], "public-pool.io v" + html.escape(VERSION))}</span></div></div></div>"""
+    items = "".join(f'<div class="gi" id="g-{k}"><span class="num">{num[k]}</span><div><b>{html.escape(t)}</b>'
+                    f'<p>{html.escape(d)}</p></div></div>' for k, t, d in parts)
+    from moods import SAYS
+    moods_html = "".join(
+        f'<div class="mood"><div class="face">{svg_eyes(m)}</div><div><b>{html.escape(MOOD_WORDS[m])}</b>'
+        f'<p>{html.escape(MOOD_WHEN[m])} Says things like <em>"{html.escape(SAYS[m][0].format(d=8, r="1.23m"))}"</em></p></div></div>'
+        for m in ("work", "happy", "proud", "lucky", "grumpy", "glum", "hot", "sleepy", "lost", "party"))
+    terms = [
+        ("A guess", "Bitcoin mining is guessing numbers. Each guess is scrambled into a score, and a high enough score wins the block. Every guess has the same tiny chance."),
+        ("Closest guess", "The best score any of its guesses has had so far. A win needs a score around 100 trillion; a closest guess in the thousands or millions is normal. It never 'builds up' towards a win - it's just a personal best."),
+        ("Practice guesses", "Easier targets the pool sets, to prove Dockie is really working. Miners call them shares. They don't win anything."),
+        ("Pool", "The service that hands Dockie the puzzle and checks its answers. In solo mining a win is paid straight to your own Bitcoin address."),
+        ("The odds", "Your chance of a win today, worked out from your speed against every miner in the world. Expect numbers like 1 in a trillion."),
+        ("A block / a win", "If one guess scores high enough, Dockie has found a Bitcoin block: about 3.125 BTC, sent to your address by the network. The page turns green and (if you switched it on) your phone gets an alert."),
+        ("The herd", "All the Dockies on your home network. Each one guesses on its own, so two means twice the guesses. They share stats with each other, never anything secret."),
+        ("Easing off", "When the chip passes the temperature you set, Dockie rests some cores until it cools. Slower for a while, and kinder to the Pi."),
+        ("24-hour average", "The speed averaged over the last day. Steady is good; dips usually mean it was warm or the Wi-Fi dropped."),
+        ("Time mining / Since restart", "How long it has mined in total, and how long since it last started up (updates and power cuts restart it)."),
+    ]
+    terms_html = "".join(f"<div><dt>{html.escape(k)}</dt><dd>{html.escape(d)}</dd></div>" for k, d in terms)
+    head = top(name, "help") if csrf else top("Your Dockies", None, '<a class="chip" href="/">← Back to the dashboard</a>')
+    body = f"""{head}
+<div class="card"><h2>{n}'s screen - tap any part</h2>{dev}
+<p class="hint" style="text-align:center">Tap a numbered part to see what it means. The same picture is at the top of the Status page.</p>
+<div class="gis">{items}</div></div>
+<h2 class="sec">The moods</h2><div class="moods">{moods_html}</div>
+<h2 class="sec">The words on these pages</h2><div class="card"><dl class="terms">{terms_html}</dl></div>
+{footer(csrf) if csrf else f'<footer>Dockie v{html.escape(VERSION)} · only reachable on your home network</footer>'}"""
+    return page(f"{name} - guide", body)
+
+
+def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checking=False, alert=""):
     c = load_cfg()
     ustate, uinfo = update_state()
     m, dsp = c["miner"], c["display"]
@@ -1121,7 +1381,8 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
         "rotate": dsp.get("rotate", "no"), "extra": dsp.get("extra_screens", "15"),
         "auto_update": c.get("update", "auto", fallback="yes"),
         "herd": c.get("herd", "enabled", fallback="yes"),
-        "shared": c.get("herd", "shared", fallback="yes")}
+        "shared": c.get("herd", "shared", fallback="yes"),
+        "alert": c.get("alert", "enabled", fallback="no"), "topic": alert_topic(c, make=True)}
     e = lambda k: html.escape(str(v.get(k, "")), quote=True)
     sel = lambda opts, cur: "".join(f'<option value="{html.escape(k)}"{" selected" if k == cur else ""}>{html.escape(t)}</option>'
                                     for k, t in opts.items())
@@ -1132,6 +1393,10 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
         msgs += '<div class="ok">Saved! The miner and screen pick up the changes within about 15 seconds.</div>'
     if rotated:
         msgs += '<div class="ok">Flipped! The screen redraws in a few seconds.</div>'
+    if alert == "ok":
+        msgs += '<div class="ok">Test alert sent. It should reach your phone within a few seconds.</div>'
+    if alert == "fail":
+        msgs += '<div class="err">The test alert could not be sent. Check Dockie has internet and the channel name is saved.</div>'
     if checking:
         msgs += '<div class="ok">Checking for updates now. Refresh this page in a minute or two to see the result.</div>'
     name = dsp.get("name", "Dockie")
@@ -1169,6 +1434,17 @@ To add one: set up another Pi the same way and give it the same Bitcoin address.
 <label class="check"><input type="checkbox" name="shared" value="yes"{" checked" if v.get("shared", "yes") == "yes" else ""}>Answer at the shared address, http://{html.escape(shared_name(c))}.local</label>
 <p class="hint">One address for all your Dockies: whichever is switched on answers it and lets you
 pick. {shared_note(c)}</p></div>
+
+<div class="card"><h2>Win alert</h2>
+<label class="check"><input type="checkbox" name="alert" value="yes"{" checked" if v.get("alert") == "yes" else ""}>Send an alert to my phone if this Dockie wins</label>
+<ol class="steps"><li>Install the free <b>ntfy</b> app on your phone (iPhone or Android). No account needed.</li>
+<li>In the app tap <b>+</b> and type this secret channel name:</li></ol>
+<label for="topic">Channel name</label><input id="topic" name="topic" value="{e('topic')}" maxlength="64" autocapitalize="off" spellcheck="false" autocomplete="off">
+<p class="hint">Tick the box and press <b>Save settings</b>. The alert goes through ntfy.sh and only says that
+{html.escape(dsp.get("name", "Dockie"))} won - never your Bitcoin address. Anyone who knows the channel name could read it, so keep
+it to yourself. Use the same name on every Dockie to get them all in one place.</p>
+<button class="alt" formaction="/alert-test" formnovalidate>Send a test alert</button>
+<p class="hint">The test uses the channel name saved last, so save first if you changed it.</p></div>
 
 <div class="card"><h2>Updates</h2>
 <label class="check"><input type="checkbox" name="auto_update" value="yes"{" checked" if v.get("auto_update", "yes") == "yes" else ""}>Install updates automatically (overnight)</label>
@@ -1254,20 +1530,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.guard():
             return
         if self.picker():                        # the shared address: only the "pick one" page
+            if self.path.split("?")[0] == "/help":
+                return self.send(200, guide_page(None))
             if self.path.split("?")[0] != "/":
                 return self.send(303, "", {"Location": "/"})
             li = self.connection.getsockname()[0].split("%")[0]
             return self.send(200, picker_page(li[7:] if li.startswith("::ffff:") else li,
                                               live="live=1" in self.path.partition("?")[2]))
-        if self.path.split("?")[0] not in ("/", "/settings"):
+        if self.path.split("?")[0] not in ("/", "/settings", "/help", "/update-all"):
             return self.send(404, page("Not found", "<h1>Not found</h1><p><a href='/'>Settings</a></p>"))
         tok, s = self.session()
-        if not s:
-            return self.send(200, login_page())
         path, _, q = self.path.partition("?")
+        if not s:
+            return self.send(200, login_page(nxt="update-all" if path == "/update-all" else ""))
+        if path == "/help":
+            return self.send(200, guide_page(s["csrf"]))
+        if path == "/update-all":
+            return self.send(200, update_all_page(s["csrf"]))
         if path == "/settings":
-            return self.send(200, settings_page(s["csrf"], saved=q == "saved=1", checking=q == "checking=1"))
-        self.send(200, status_page(s["csrf"], rotated=q == "rotated=1", seen=q == "seen=1", live=q == "live=1"))
+            return self.send(200, settings_page(s["csrf"], saved=q == "saved=1", checking=q == "checking=1",
+                                                alert=q[6:] if q in ("alert=ok", "alert=fail") else ""))
+        self.send(200, status_page(s["csrf"], rotated=q == "rotated=1", seen=q == "seen=1", live=q == "live=1",
+                                   updating=q == "updating=1"))
 
     def do_POST(self):
         if not self.guard():
@@ -1296,7 +1580,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     sessions[skey(tok)] = {"exp": now + life, "csrf": csrf, "keep": remember}
                     save_sessions()
                 ask_for_update_check(force=True)
-                return self.send(303, "", {"Location": "/",
+                return self.send(303, "", {"Location": "/update-all" if (f.get("next") or [""])[0] == "update-all" else "/",
                     "Set-Cookie": f"lotto={tok}; HttpOnly; SameSite=Strict; Path=/" + (f"; Max-Age={life}" if remember else "")})
             with lock:
                 fails["n"] += 1
@@ -1326,6 +1610,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             c["win"]["seen"] = str(wins(read_stats(c) or {}))
             save_cfg(c)
             return self.send(303, "", {"Location": "/?seen=1"})
+        if path == "/update-all":                # this one updates, and asks the others to
+            os.makedirs(WEB_DIR, exist_ok=True)
+            with open(os.path.join(WEB_DIR, "update-now"), "w") as fh:
+                fh.write(str(int(time.time())))
+            if herd_on():
+                herd.ask_update(load_cfg().get("display", "name", fallback="Dockie"))
+            return self.send(303, "", {"Location": "/?updating=1"})
+        if path == "/alert-test":
+            c = load_cfg()
+            okay = send_alert(alert_topic(c), f"{c.get('display', 'name', fallback='Dockie')} says hello",
+                              "Test alert - this is what a win would look like.", tags="wave", priority="3")
+            return self.send(303, "", {"Location": "/settings?alert=" + ("ok" if okay else "fail")})
         if path == "/update":
             os.makedirs(WEB_DIR, exist_ok=True)
             with open(os.path.join(WEB_DIR, "update-now"), "w") as fh:    # the updater service is watching for this
@@ -1350,6 +1646,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 c.add_section("herd")
             c["herd"]["enabled"] = clean["herd"]
             c["herd"]["shared"] = clean["shared"]
+            if not c.has_section("alert"):
+                c.add_section("alert")
+            c["alert"]["enabled"] = clean["alert"]
+            if clean["topic"]:
+                c["alert"]["topic"] = clean["topic"]
             save_cfg(c)
             start_herd()
             if clean["new_pin"]:
@@ -1378,6 +1679,16 @@ class Server(http.server.ThreadingHTTPServer):
 _herd_started = []
 
 
+def update_requested():
+    """Another Dockie on the home network pressed "Update all": fetch the official update now."""
+    try:
+        os.makedirs(WEB_DIR, exist_ok=True)
+        with open(os.path.join(WEB_DIR, "update-now"), "w") as fh:
+            fh.write(str(int(time.time())))
+    except OSError:
+        pass
+
+
 def herd_stats(c):
     """What this Dockie tells the others: its stats, plus the temperature it eases off at."""
     return dict(read_stats(c) or {}, temp_limit=temp_limit(c))
@@ -1390,13 +1701,15 @@ def start_herd():
     _herd_started.append(herd.start(lambda: herd_stats(load_cfg()),
                                     lambda: load_cfg().get("display", "name", fallback="Dockie"),
                                     WEB_DIR, VERSION, os.path.join(WEB_DIR, "herd.json"),
-                                    get_shared=lambda: shared_name() if shared_on() else None))
+                                    get_shared=lambda: shared_name() if shared_on() else None,
+                                    on_update=update_requested))
 
 
 def main():
     get_pin()
     load_sessions()
     start_herd()
+    threading.Thread(target=alert_watch, daemon=True).start()
     try:
         srv = Server(("::", PORT), Handler)
     except OSError:

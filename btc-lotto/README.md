@@ -77,6 +77,22 @@ sudo reboot
   Its own page then moves to http://btc-lotto-zero.local (SSH too:
   `ssh YOURUSER@btc-lotto-zero.local`). Settings, PIN, stats and wins all stay as they are.
 
+## Update all, win alert and the guide (v2.0)
+- **Update all.** When a newer version is out, the dashboard and each status page show which Dockies
+  are behind and an **Update all** button. It asks for one PIN, then that Dockie updates itself and
+  asks the others on the home network to do the same. A Dockie only listens to a request from a
+  Dockie it already knows on the home network, at most once every ten minutes, and all the request
+  can do is start the normal update (the official release, with automatic roll-back).
+- **Win alert.** Off by default. **Settings → Win alert** gives you a random secret channel name:
+  install the free [ntfy](https://ntfy.sh) app, subscribe to that name, tick the box and save. If a
+  Dockie ever wins, your phone gets "Dockie WON a Bitcoin block!". The message never contains your
+  Bitcoin address. Use the same channel name on every Dockie. **Send a test alert** checks it works.
+- **Guide.** A new **Guide** tab has a picture of Dockie's screen - tap any part to see what it
+  means - plus every mood and plain-English meanings for "closest guess", "practice guesses",
+  "the odds" and the rest. It's also linked from the bottom of the shared dashboard.
+
+![The guide](preview-guide.png)
+
 ## No screen?
 Dockie runs perfectly well without the e-paper HAT - the web page becomes the display.
 
