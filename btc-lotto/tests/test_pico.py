@@ -136,7 +136,7 @@ try:
 
     dev = pico.Pico(path)
     hi = dev.hello()
-    check(hi == "DOCKIE-PICO 1 v4 up", "the Pico answers the Dockie's hello: " + str(hi))
+    check(hi == "DOCKIE-PICO 2 v4 up", "the Pico answers the Dockie's hello: " + str(hi))
 
     h = {"peers": [peer("Shed", 1.2e5), peer("Loft", 2.4e6, mood="hot")]}
     desk = pico.desk_screen(stats(), h, "Kitchen")
@@ -152,7 +152,7 @@ try:
 
     dev.send(b"rubbish\n\x03\x03import os\nF !!!!\n")
     time.sleep(0.3)
-    check(dev.hello() == "DOCKIE-PICO 1 v4 up", "junk, Ctrl-C and typed Python do not stop it")
+    check(dev.hello() == "DOCKIE-PICO 2 v4 up", "junk, Ctrl-C and typed Python do not stop it")
     check(p.poll() is None, "the Pico program is still running")
 
     # short press of BOOTSEL: turn round
@@ -161,7 +161,7 @@ try:
     wait_frames(3)
     got, _ = last()
     check(same(got, desk.rotate(180)), "a press of BOOTSEL turns the picture upside down")
-    check(dev.hello() == "DOCKIE-PICO 1 v4 flip", "...and the Pico says it is turned round")
+    check(dev.hello() == "DOCKIE-PICO 2 v4 flip", "...and the Pico says it is turned round")
     check(dev.show(pico.frame(desk)) and len(frames()) == 3, "new pictures keep the turned-round setting")
 
     # it remembers after being unplugged
@@ -169,7 +169,7 @@ try:
     p, path, keep = start()
     wait_frames(4)
     dev = pico.Pico(path)
-    check(dev.hello() == "DOCKIE-PICO 1 v4 flip", "it remembers being turned round after being unplugged")
+    check(dev.hello() == "DOCKIE-PICO 2 v4 flip", "it remembers being turned round after being unplugged")
     check(same(last()[0].rotate(180), hello_pic), "...and its hello screen is turned round too")
 
     # hold BOOTSEL 5 seconds: the other version of the screen
@@ -177,7 +177,7 @@ try:
     open(btn, "w").close(); time.sleep(5.6); os.remove(btn)
     wait_frames(n0 + 1)
     check(last()[1] == "c7", "holding BOOTSEL 5 seconds switches to the V3 screen")
-    check(dev.hello() == "DOCKIE-PICO 1 v3 flip", "...and the Pico says so")
+    check(dev.hello() == "DOCKIE-PICO 2 v3 flip", "...and the Pico says so")
     check(dev.show(pico.frame(desk)) and last()[1] == "c7" and same(last()[0], desk.rotate(180)),
           "pictures still arrive on the V3 setting")
     os.killpg(p.pid, signal.SIGKILL); p.wait(); dev.close(); os.close(keep)

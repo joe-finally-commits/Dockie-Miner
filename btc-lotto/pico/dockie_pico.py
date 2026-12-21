@@ -15,7 +15,7 @@ try:
 except (ImportError, AttributeError):
     _boot = lambda: 0
 
-VERSION = "1"
+VERSION = "2"
 W, H = 250, 128          # the panel's memory is 250 x 128; 122 rows of it are visible
 LOST = 300               # seconds without a picture before saying the Dockie has gone quiet
 SETTINGS = "dockie-settings.txt"
@@ -27,11 +27,13 @@ class Panel:
     """The 2.13" e-paper panel, used the long way round (250 wide, 122 tall)."""
     def __init__(self, v3=False):
         self.v3 = v3
+        # The SPI bus first: setting it up also claims pin 8 (its unused "data in" line), which is
+        # the screen's DC pin - so DC has to be made an ordinary output AFTER this, or it never moves.
+        self.spi = SPI(1, baudrate=4_000_000, sck=Pin(10), mosi=Pin(11))
         self.rst = Pin(12, Pin.OUT)
         self.dc = Pin(8, Pin.OUT)
         self.cs = Pin(9, Pin.OUT, value=1)
         self.busy = Pin(13, Pin.IN, Pin.PULL_UP)
-        self.spi = SPI(1, baudrate=4_000_000, sck=Pin(10), mosi=Pin(11))
 
     def cmd(self, c, data=None):
         self.dc(0); self.cs(0); self.spi.write(bytes([c])); self.cs(1)

@@ -4,6 +4,7 @@
 import os
 _n = [len([f for f in os.listdir(".") if f.endswith(".bin")])]   # carry on counting after a restart
 _pins = {}
+_taken = set()            # pins the SPI bus has claimed for itself, as the real chip does
 
 
 class Pin:
@@ -12,6 +13,7 @@ class Pin:
     def __init__(self, n, mode=0, pull=None, value=None):
         self.n, self.v = n, value or 0
         _pins[n] = self
+        _taken.discard(n)         # made after the SPI bus: an ordinary pin again
 
     def __call__(self, v=None):
         if v is None:
@@ -24,8 +26,12 @@ class Pin:
 class SPI:
     def __init__(self, *a, **k):
         self.cmd, self.data, self.ram, self.mode = None, bytearray(), b"", b""
+        if "miso" not in k:
+            _taken.add(8)         # SPI1's default "data in" pin - also the screen's DC pin
 
     def write(self, b):
+        if 8 in _taken:              # DC was set up before the bus: on a real Pico it would not move
+            return
         if _pins[8].v == 0:          # DC low: a command
             self._done()
             self.cmd, self.data = b[0], bytearray()

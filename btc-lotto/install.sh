@@ -160,8 +160,10 @@ RestartSec=15
 WantedBy=multi-user.target
 UNIT
 
-# the Pico herd display: sends the herd picture to a Pico plugged into any USB port. It may only
-# open USB serial devices (ttyACM), and only says anything more than hello to one that answers.
+# the Pico herd display: sends the herd picture to a Pico plugged into any USB port. It runs as a
+# throwaway user whose only extra right is the serial-port group, and only says anything more than
+# hello to a device that answers. (No device allow-list: one naming USB serial ports is ignored when
+# the service starts before the first Pico is ever plugged in, which locked the Pico out.)
 cat > /etc/systemd/system/btc-lotto-pico.service <<UNIT
 [Unit]
 Description=btc-lotto Pico herd display
@@ -178,8 +180,6 @@ RestartSec=15
 Nice=10
 DynamicUser=yes
 SupplementaryGroups=dialout
-DevicePolicy=closed
-DeviceAllow=char-ttyACM rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

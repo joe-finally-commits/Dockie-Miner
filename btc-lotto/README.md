@@ -102,7 +102,7 @@ sudo reboot
 
 ![The guide](preview-guide.png)
 
-## Pico herd display (v2.4)
+## Pico herd display (v2.4, fixed in v2.5)
 A Raspberry Pi Pico (or Pico H) with the Waveshare **Pico-ePaper-2.13** screen becomes a little desk
 screen for the whole herd: the combined speed, total guesses, the closest guess, and every Dockie
 with its eyes and speed. Plug it into any Dockie's USB port; that Dockie powers it and sends it the
@@ -137,6 +137,10 @@ data: some phone-charging cables only carry power, and then nothing appears.
 
 Only one Dockie needs a Pico; it shows every Dockie it can see on the home network. A Dockie never
 sends anything but a short hello to a USB device until that device answers as a herd display.
+**v2.5:** the first .uf2 never drove the screen (the Pico answered the Dockie but the screen stayed
+blank), and a Dockie that was switched on before a Pico was first plugged in could not open it. Both
+are fixed: put the new .uf2 on the Pico the same way as before, and update the Dockie.
+
 To rebuild the .uf2 yourself: `sh pico/build-uf2.sh` (MicroPython 1.24.1 with
 `pico/dockie_pico.py` built in).
 
