@@ -404,6 +404,17 @@ check("Updating your Dockies" in web.picker_page("192.168.1.60"), "the dashboard
 herd._ask.update(at=0.0, hook=None)
 herd._peers.pop("9" * 16, None)
 
+keep_peers = dict(herd._peers); herd._peers.clear()
+herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "9" * 16, "name": "Same", "v": web.VERSION}).encode(), "192.168.1.58"))
+pk = web.picker_page("192.168.1.60")
+check("Check for updates" in pk and "/update-all" in pk and "<form" not in pk and "<input" not in pk,
+      "with nothing behind, the dashboard has a Check for updates button (a link to a PIN page, still no forms)")
+p_ = web.status_page("tok")
+check("Check for updates" in p_ and 'action="/update-all"' in p_, "each Dockie's own home page has the button too")
+ua = web.update_all_page("tok")
+check("Check for updates" in ua and "Check all 2 now" in ua and 'value="tok"' in ua, "the confirm page says it will look for an update")
+herd._peers.clear(); herd._peers.update(keep_peers)
+
 g = web.guide_page("x")
 check(g.count('class="hot"') >= 8 and 'id="g-speed"' in g and 'href="#g-speed"' in g and "<script" not in g,
       "the guide has a tappable picture of the screen (plain links, no scripts)")

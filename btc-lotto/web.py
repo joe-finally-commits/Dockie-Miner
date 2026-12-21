@@ -436,6 +436,8 @@ border-top:1.5px solid #191919;padding-top:4px;white-space:nowrap;overflow:hidde
 .upd p{margin:6px 0 0;font-size:14px;color:var(--muted)}.upd button{margin-top:12px}
 .upd .uh{display:flex;align-items:center;gap:8px}
 .pill{background:var(--accent);color:var(--accent-ink);font:800 11px system-ui,sans-serif;letter-spacing:.06em;border-radius:999px;padding:3px 8px}
+.upd.quiet{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;border:1px solid var(--line)}
+.upd.quiet .ua,.upd.quiet button{margin-top:0;width:auto;padding:11px 18px}.upd.quiet form{margin:0}
 .upd.busy{border-color:var(--warn)}.upd.bad{border-color:var(--bad)}
 .err,.ok{border-radius:12px;padding:12px 14px;margin:0 0 16px;font-weight:650}
 .err{background:var(--errbg);color:var(--bad)}.ok{background:var(--okbg);color:var(--good)}
@@ -882,6 +884,24 @@ def fleet_banner(c, action):
             f'<ul class="ul">{rows}</ul>{action}</div>')
 
 
+def check_strip(c, action):
+    """The quiet strip shown when nothing is known to be behind: versions at a glance, and a
+    'Check for updates' button (a link on the shared page, a form once logged in)."""
+    every, newest, behind = herd_versions(c)
+    if behind and len(every) >= 2:
+        return ""
+    at, _ = herd.update_asked()
+    if time.time() - at < 180:
+        return ('<div class="upd quiet busy"><div><b>Checking for updates...</b><p>Each Dockie is asking GitHub for a newer '
+                'version. Any that find one install it and keep mining meanwhile.</p></div></div>')
+    n = len(every)
+    what = f'v{html.escape(VERSION)}' if n == 1 else f'All {n} Dockies are on v{html.escape(newest)}'
+    if n > 1 and len({p["v"] for p in every}) > 1:
+        what = " · ".join(f'{html.escape(p["name"])} v{html.escape(p["v"])}' for p in every)
+    return (f'<div class="upd quiet"><div><b>{what}</b><p>Nothing newer that we know of. They also check by themselves '
+            f'every night.</p></div>{action}</div>')
+
+
 def update_all_page(csrf):
     c = load_cfg()
     name = c.get("display", "name", fallback="Dockie")
@@ -889,13 +909,12 @@ def update_all_page(csrf):
     rows = "".join(f'<li><span>{html.escape(p["name"])}</span><span>v{html.escape(p["v"])}'
                    f'{" → v" + html.escape(newest) if p in behind else " ✓"}</span></li>' for p in every)
     body = f"""{top(name, "status")}
-<div class="card" style="max-width:640px;margin:0 auto 16px"><h2>Update all your Dockies</h2>
-<p style="margin:0">{name_html(name)} will tell every Dockie on your home network to install the newest official
-version now{f" (v{html.escape(newest)})" if behind else ""}. They carry on mining, and each one puts its old version back
-by itself if anything goes wrong.</p>
+<div class="card" style="max-width:640px;margin:0 auto 16px"><h2>{"Update all your Dockies" if behind else "Check for updates"}</h2>
+<p style="margin:0">{name_html(name)} will tell every Dockie on your home network to {f"install the newest official version now (v{html.escape(newest)})" if behind else "look for a newer official version now, and install it if there is one"}.
+They carry on mining, and each one puts its old version back by itself if anything goes wrong.</p>
 <ul class="ul">{rows}</ul>
 <form method="post" action="/update-all"><input type="hidden" name="csrf" value="{csrf}">
-<button>Update all {len(every)} now</button></form>
+<button>{f"Update all {len(every)} now" if behind else ("Check now" if len(every) == 1 else f"Check all {len(every)} now")}</button></form>
 <a class="btn alt" href="/">Not now</a></div>{footer(csrf)}"""
     return page(f"{name} - update all", body)
 
@@ -987,7 +1006,7 @@ def picker_page(local_ip, live=False):
     share_html = (f'<div class="sr"><div class="lab">Who is pulling what</div><div class="share" role="img" '
                   f'aria-label="Each Dockie\'s share of the speed">{share}</div></div>') if len(pulling) > 1 else ""
     body = f"""{top("Your Dockies", None, f'<span class="chip good"><span class="dot good pulse"></span>{len(awake)} awake</span>')}
-{fleet_banner(c, f'<a class="btn ua" href="{html.escape(my_link(local_ip), quote=True)}/update-all">{LOCK}Update all</a><p>Asks for one PIN, then every Dockie installs the update. They keep mining while it happens.</p>')}
+{fleet_banner(c, f'<a class="btn ua" href="{html.escape(my_link(local_ip), quote=True)}/update-all">{LOCK}Update all</a><p>Asks for one PIN, then every Dockie installs the update. They keep mining while it happens.</p>')}{check_strip(c, f'<a class="btn alt ua" href="{html.escape(my_link(local_ip), quote=True)}/update-all">{LOCK}Check for updates</a>')}
 <div class="slab"><div class="sg"><div><div class="lab"><span class="dot {"good pulse" if mining else "off"}"></span>All of them together</div>
 <div class="fig">{html.escape(num)}<span class="u">{html.escape(unit)}</span></div>
 <div class="sub">{html.escape(words(rate))} guesses a second, all paying into your Bitcoin address</div></div>
@@ -1334,8 +1353,12 @@ the same Bitcoin address.</p></div>"""
     fast = update_state()[0] in ("checking", "installing")
     fleet = fleet_banner(c, '<a class="btn ua" href="/update-all">Update all</a>') if herd_on(c) else ""
     if updating:
-        msgs += '<div class="ok">Asked every Dockie to update. Give them a few minutes.</div>'
-    body = f"""{top(name, "status")}{update_banner(csrf, name, auto)}{fleet}{msgs}
+        msgs += '<div class="ok">Asked every Dockie to look for an update. Any that find one install it - give them a few minutes.</div>'
+    ub = update_banner(csrf, name, auto)
+    if not fleet and (not ub or 'class="ok"' in ub):
+        fleet = check_strip(c, f'<form method="post" action="/update-all"><input type="hidden" name="csrf" value="{csrf}">'
+                               f'<button class="alt ua">Check for updates</button></form>')
+    body = f"""{top(name, "status")}{ub}{fleet}{msgs}
 <div class="layout"><div class="side">{win}{eink}{payout}</div>
 <div class="mainc">{hero}
 <div class="tiles">{tiles_html}</div>
