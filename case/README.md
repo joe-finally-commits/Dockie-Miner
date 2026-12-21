@@ -110,7 +110,7 @@ socket and the next container sits on it. Because all the cases share the grid, 
 - `-D stack=0` gives the old plain roof and floor.
 - Not test-printed yet. If the cones are tight, scale them to 97 % across.
 
-## The mini container (84 x 48 x 48 mm)
+## The mini container (84 x 60 x 48 mm)
 `mini-container.scad` - a much smaller case for the Pi Zero 2 W and the 2.13" e-Paper HAT, made
 possible by joining the two with the HAT's **8-wire cable** instead of plugging the HAT onto the Pi.
 The screen slides into the front wall; the Pi lies flat on the floor behind it, so the power plug
@@ -124,6 +124,12 @@ goes straight in through a window in the back. A 30 mm fan mounts on the back wa
 - **Screen:** slides in from the top. An upright channel at each end of the front wall grips the
   ends of the HAT's board, and it comes to rest on the foot of the channels, lined up with the window.
   No screws or glue. The roof stops it lifting out. (`slide_c` in the file if it's tight or loose.)
+  The channel at the left end (seen from the front) is open at the front and stands 2.5 mm off, so
+  the screen's flat orange cable, which folds round that end of the board, isn't squashed: push the
+  board towards the door end as it goes in so it lines up with the window. (`fpc_side=1` swaps ends.)
+- **Second print (wider):** the first version was 48 mm deep and the wire ends standing on the Pi's
+  pins met the plug on the back of the screen. It is now 60 mm deep, and the roof logo, which came
+  out back to front, is the right way round. It still fits the 12 mm stacking grid.
 - **Pi:** screws to four posts on the floor.
 
 Print `mini-body.stl`, `mini-roof.stl` (top face down), `mini-door_left.stl`, `mini-door_right.stl`.

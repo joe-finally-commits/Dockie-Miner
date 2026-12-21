@@ -1,7 +1,7 @@
 // Compact "shipping container" case for a Raspberry Pi Zero 2 W with the Waveshare 2.13" e-Paper
 // HAT joined by its 8-wire cable instead of being plugged onto the Pi. The screen screws to the
 // front wall; the Pi lies flat on the floor behind it with its power socket straight at a window
-// in the back wall. 84 x 48 x 48 mm - and it stacks with the other containers.
+// in the back wall. 84 x 60 x 48 mm - and it stacks with the other containers.
 //
 // Render a part:  openscad -D 'part="body"' -o mini-body.stl mini-container.scad
 //   part = "body" | "roof" | "door_left" | "door_right" | "all" (preview)
@@ -12,7 +12,7 @@ $fn = 40;
 
 // ---------- sizes (mm) ----------
 L  = 84;       // length
-W  = 48;       // width
+W  = 60;       // width: room between the screen's plug and the wire ends standing on the Pi's pins
 Hb = 46;       // body height (roof adds 2) - no screen, so only as deep as the ports and fan need
 RT = 2;        // roof thickness
 wall = 2;
@@ -52,6 +52,10 @@ post_len = 1.8;              // the glass panel's thickness: the HAT's board end
 slide_gap = 0.4;             // extra air in front of the glass so it slides without scraping
 slide_c = 0.3;               // slack round the board in its channels
 grip = 2;                    // how far the channels reach over the board's ends
+fpc_side = 0;                // the end where the screen's flat orange cable wraps round the board:
+                             // 0 = left seen from the front (the usual way up), 1 = right
+fpc_room = 2.5;              // air left at that end for the cable's fold
+fpc_back = 0.7;              // extra depth in that channel for the cable lying on the back of the board
 win = [50, 25];              // screen window (active area is 48.6 x 23.7)
 win_dx = 0; win_dz = 0;      // nudge the window if your panel sits off-centre
 win_r = 1.5;                 // window corner radius
@@ -249,13 +253,17 @@ module inside_parts() {        // added after the hollowing, so nothing cuts the
   for (side = [0, 1]) {
     xe = side ? hx0 + hat[0] + slide_c : hx0 - slide_c;      // the board's edge (+ slack)
     d = side ? -1 : 1;                                        // direction toward the middle of the board
+    f = side == fpc_side;                                     // this end has the flat cable folded round it
+    out = f ? fpc_room : 0;                                   // so its side wall stands further off,
+    yb = y_back + (f ? fpc_back : 0);                         // its slot is deeper,
+    xs = xe - d*out;                                          // and nothing stands in front of the board
     // foot: solid up to the bottom edge of the board
-    translate([min(xe - d*1.6, xe + d*grip), y0, floor_t - 0.01]) cube([1.6 + grip, y_back + 1.4 - y0, hz0 - floor_t]);
+    translate([min(xs - d*1.6, xe + d*grip), y0, floor_t - 0.01]) cube([1.6 + grip + out, yb + 1.4 - y0, hz0 - floor_t]);
     translate([0, 0, hz0 - 0.01]) {
       h = hat[1] - 1;
-      translate([min(xe - d*1.6, xe), y0, 0]) cube([1.6, y_back + 1.4 - y0, h]);                 // side
-      translate([min(xe, xe + d*grip), y0, 0]) cube([grip, y_front - y0, h]);                    // in front of the board
-      translate([min(xe, xe + d*grip), y_back, 0]) cube([grip, 1.4, h]);                         // behind the board
+      translate([min(xs - d*1.6, xs), y0, 0]) cube([1.6, yb + 1.4 - y0, h]);                     // side
+      if (!f) translate([min(xe, xe + d*grip), y0, 0]) cube([grip, y_front - y0, h]);            // in front of the board
+      translate([min(xs, xe + d*grip), yb, 0]) cube([grip + out, 1.4, h]);                       // behind the board
     }
   }
 }
@@ -280,7 +288,8 @@ module roof() {   // printed upside down (this face on the bed = the top)
       if (logo) translate([L/2 - 33, W/2 - 13.5, -1]) cube([66, 27, 3]);      // a plain pad for the logo
     }
     // the roof vent: the logo cut right through, or plain slots over the Pi
-    if (logo) translate([L/2, W/2, -1]) linear_extrude(RT + 2) scale(logo_s) translate([0.4, 0]) logo_2d();
+    // (mirrored here: the roof is printed top face down and turned over, which turns the words back round)
+    if (logo) translate([L/2, W/2, -1]) linear_extrude(RT + 2) mirror([0, 1, 0]) scale(logo_s) translate([0.4, 0]) logo_2d();
     else for (x = [bx0 + 6 : 5 : bx0 + board[0] - 6]) translate([x + 0.5, W/2 - 4, -1]) cube([1.2, 14, RT + 2]);
   }
 }
@@ -315,7 +324,7 @@ else if (part == "door_right") translate([-(L - door_t), -(W - post), -door_z0])
 else if (part == "none") ;
 else {
   color("#c0502e") body();
-  color("#a8432a") translate([0, 0, Hb + RT]) mirror([0, 0, 1]) roof();
+  color("#a8432a") translate([0, W, Hb + RT]) rotate([180, 0, 0]) roof();     // turned over, as you would by hand
   color("#b5482b") { door(); door_right(); }
   %translate([bx0, by0, bz]) cube([board[0], board[1], 1.4]);          // the Pi
   %translate([hx0, rec + wall + post_len, hz0]) cube([hat[0], 1.6, hat[1]]);   // the screen's board
