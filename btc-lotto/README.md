@@ -102,6 +102,44 @@ sudo reboot
 
 ![The guide](preview-guide.png)
 
+## Pico herd display (v2.4)
+A Raspberry Pi Pico (or Pico H) with the Waveshare **Pico-ePaper-2.13** screen becomes a little desk
+screen for the whole herd: the combined speed, total guesses, the closest guess, and every Dockie
+with its eyes and speed. Plug it into any Dockie's USB port; that Dockie powers it and sends it the
+picture. The Pico needs no Wi-Fi, no settings and no updates of its own.
+
+![Pico herd display: first switch-on, then the herd](preview-pico.png)
+
+**Set it up (once, about two minutes, on any Windows PC or Mac):**
+1. Push the screen onto the Pico's pins. The screen board has a drawing of the Pico on it; line the
+   Pico's USB end up with the drawing's USB end.
+2. Download **[dockie-herd-display.uf2](pico/dockie-herd-display.uf2)** (on GitHub, click the file,
+   then the download button).
+3. **Hold down the white BOOTSEL button** on the Pico, and while holding it, plug the Pico into the
+   PC with a USB cable. Let go. A drive called **RPI-RP2** opens, like a USB stick.
+4. Drag **dockie-herd-display.uf2** onto that drive. The drive closes by itself after a few seconds
+   (Windows may say it was removed badly - that's normal). The screen flashes and says **Hello!**
+5. Unplug it from the PC and plug it into a Dockie running v2.4 or newer (press **Check for updates**
+   on the home page if it's older). The herd appears within half a minute, and updates every three
+   minutes (sooner when a Dockie joins, leaves or wins). The screen flashes black and white when it
+   changes: that's normal for e-paper.
+
+**Which USB port:** a Pi 3 - any of the big USB ports. A Pi Zero - the micro-USB port marked **USB**
+(the middle one, not PWR), with a micro-USB OTG adapter or an OTG cable. Use a cable that carries
+data: some phone-charging cables only carry power, and then nothing appears.
+
+**The BOOTSEL button, once it's set up:**
+- **Upside down?** Press BOOTSEL once to turn the picture round. It remembers.
+- **Blank, very faint or a mess?** Hold BOOTSEL for **5 seconds**: it switches between the two
+  versions of this screen (V4, the newest, and V3), and says which on the screen. It remembers.
+- **"Zzz"** means it hasn't heard from its Dockie for five minutes: check the Dockie is on and the
+  cable is a data cable.
+
+Only one Dockie needs a Pico; it shows every Dockie it can see on the home network. A Dockie never
+sends anything but a short hello to a USB device until that device answers as a herd display.
+To rebuild the .uf2 yourself: `sh pico/build-uf2.sh` (MicroPython 1.24.1 with
+`pico/dockie_pico.py` built in).
+
 ## No screen?
 Dockie runs perfectly well without the e-paper HAT - the web page becomes the display.
 

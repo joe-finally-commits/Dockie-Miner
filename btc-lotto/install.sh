@@ -57,7 +57,7 @@ if [ "$SCREEN" = yes ] && [ ! -d "$APP/waveshare_epd" ]; then
 fi
 
 echo "==> Installing btc-lotto"
-install -m 755 "$HERE/miner.py" "$HERE/display.py" "$HERE/web.py" "$APP/"
+install -m 755 "$HERE/miner.py" "$HERE/display.py" "$HERE/web.py" "$HERE/pico.py" "$APP/"
 install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$HERE/herd.py" "$APP/"
 install -m 755 "$HERE/updater.py" "$APP/"
 install -m 644 "$HERE/VERSION" "$APP/"
@@ -160,6 +160,40 @@ RestartSec=15
 WantedBy=multi-user.target
 UNIT
 
+# the Pico herd display: sends the herd picture to a Pico plugged into any USB port. It may only
+# open USB serial devices (ttyACM), and only says anything more than hello to one that answers.
+cat > /etc/systemd/system/btc-lotto-pico.service <<UNIT
+[Unit]
+Description=btc-lotto Pico herd display
+StartLimitIntervalSec=0
+After=btc-lotto-miner.service btc-lotto-web.service
+ConditionPathExists=$APP/pico.py
+
+[Service]
+WorkingDirectory=$APP
+Environment=PYTHONPATH=$APP
+ExecStart=/usr/bin/python3 $APP/pico.py
+Restart=always
+RestartSec=15
+Nice=10
+DynamicUser=yes
+SupplementaryGroups=dialout
+DevicePolicy=closed
+DeviceAllow=char-ttyACM rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+MemoryMax=80M
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
 cat > /etc/systemd/system/btc-lotto-update.service <<UNIT
 [Unit]
 Description=btc-lotto auto-update (checks GitHub for a new version)
@@ -256,9 +290,9 @@ printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgr
 systemctl daemon-reexec
 
 systemctl daemon-reload
-systemctl enable btc-lotto-miner btc-lotto-web btc-lotto-display >/dev/null
+systemctl enable btc-lotto-miner btc-lotto-web btc-lotto-display btc-lotto-pico >/dev/null
 systemctl enable --now btc-lotto-update.timer btc-lotto-update.path btc-lotto-update-check.timer btc-lotto-update-check.path >/dev/null 2>&1 || true
-systemctl restart btc-lotto-web btc-lotto-miner btc-lotto-display
+systemctl restart btc-lotto-web btc-lotto-miner btc-lotto-display btc-lotto-pico
 sleep 3
 echo
 if [ "$SCREEN" = yes ]; then

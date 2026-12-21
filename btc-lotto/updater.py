@@ -23,9 +23,9 @@ STATE_DIR = "/var/lib/btc-lotto-update"
 STATUS = os.path.join(STATE_DIR, "status.json")
 FLAG = "/var/lib/btc-lotto-web/update-now"          # the web page's "Install now" / "Check for updates" button
 CHECK_FLAG = "/var/lib/btc-lotto-web/check-now"     # dropped when someone logs in: just look, don't install
-SERVICES = ["btc-lotto-miner", "btc-lotto-web", "btc-lotto-display"]
+SERVICES = ["btc-lotto-miner", "btc-lotto-web", "btc-lotto-display", "btc-lotto-pico"]
 MAX_DOWNLOAD = 20 * 1024 * 1024
-NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "herd.py", "updater.py", "VERSION"]
+NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "herd.py", "updater.py", "pico.py", "VERSION"]
 
 
 def log(msg):
