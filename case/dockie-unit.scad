@@ -29,7 +29,7 @@ lid_gap = 0.25;
 
 // ---------- the Pi Zero, lying flat, sockets to the back wall ----------
 board = [65, 30];
-bx0 = (X - board[0]) / 2;
+bx0 = 5;                     // towards the left, so the fan on the right is well clear of the Pi and its pin wires
 by0 = Y - wall - 0.5 - board[1];
 stand = 3;
 bz = floor_t + stand;
@@ -57,7 +57,7 @@ win_r = 1.5;
 
 // ---------- fan (right-hand side wall) ----------
 fan_holes = fan == 25 ? 20 : fan == 40 ? 32 : 24;
-fan_y = 44;                  // clear of the screen and of the wires on the Pi's pins
+fan_y = 42;                  // clear of the screen, the rounded back corner and the wires on the Pi's pins
 fan_z = 24;
 
 // ======================================================================
