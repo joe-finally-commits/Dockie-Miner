@@ -68,6 +68,7 @@ container for a **Pi 3B+ running Dockie with no screen** (choose "No screen" whe
 | pi3-roof.stl | top face on the bed | lifts off; the fan screws to its underside |
 | pi3-door_left.stl / pi3-door_right.stl | standing upright, use a brim | same hinged cargo doors |
 
+* **Logo vent:** a coin and "BTC LOTTO" are cut through the front wall (`-D logo=0` leaves it plain).
 * **Board:** the Pi lies flat on 4 posts, 4 mm off the floor, USB/Ethernet end against the closed
   end. Four M2.5 self-tapping screws (~6 mm).
 * **Ports:** each socket has its own rounded window, set in a flat panel flush with the corrugation:

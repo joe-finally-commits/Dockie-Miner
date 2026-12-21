@@ -49,6 +49,11 @@ back_wins = [[10.6,  13, 13],          // power (micro-USB)
 win_r = 1.5;                 // window corner radius
 frame = 2.5;                 // flat border round each group of windows
 
+logo = 1;                    // 1 = "BTC LOTTO" cut through the front wall as a vent
+logo_x = L / 2;
+logo_z = (rail_b + Hb - rail_t) / 2;
+logo_s = 1.15;
+
 fan_holes = fan == 25 ? 20 : fan == 40 ? 32 : 24;
 fan_x = cx(32.5);            // the fan sits in the roof, over the processor
 fan_y = W / 2;
@@ -110,6 +115,34 @@ module casting_holes(px, py, z) {
     translate([o[0] - 1.2, o[1], z + 1.2]) cube([2.4, 0.61, 1.6]);
 }
 
+// "BTC LOTTO" and a coin, cut right through the front wall as a vent. Thin bars are left across
+// the letters so the middles of the B and the Os stay attached (like a stencil).
+module coin_b(f) {      // the Bitcoin B with its two strokes, and a bridge to hold its middles
+  difference() {
+    union() {
+      translate([0.3, 0]) text("B", size = 8.4, font = f, halign = "center", valign = "center");
+      for (dx = [-1.3, 1.1], dy = [-5.7, 4.1]) translate([dx - 0.6, dy]) square([1.2, 1.8]);
+    }
+    translate([0.6 - 0.5, -5]) square([1.0, 10]);
+  }
+}
+module logo_2d(turn = 0) {   // turn = degrees to turn the coin's B back upright when the logo is rotated
+  cx = -17;                                  // coin centre
+  f = "DejaVu Sans:style=Bold";
+  translate([cx, 0]) rotate(turn) coin_b(f);
+  difference() {
+    union() {
+      translate([cx, 0]) difference() { circle(d = 17.5); circle(d = 14.2); }      // the coin's rim
+      translate([-6, 1.0]) text("BTC", size = 6.6, font = f, spacing = 1.08);
+      translate([-6, -7.6]) text("LOTTO", size = 6.6, font = f, spacing = 1.08);
+    }
+    // stencil bridges: four across the rim, and one upright through each letter with a middle
+    for (a = [45, 135, 225, 315]) translate([cx, 0]) rotate(a) translate([7.9, 0]) square([2.4, 1.3], center = true);
+    translate([-2.9 - 0.5, 0.5]) square([1.0, 8]);                                   // B of BTC
+    for (x = [4.55, 22.4]) translate([x - 0.5, -8.2]) square([1.0, 8]);              // the two Os
+  }
+}
+
 module body_shell() {
   difference() {
     union() {
@@ -130,6 +163,8 @@ module body_shell() {
       translate([face, post, 0]) cube([rec - face + 0.01, W - 2*post, end_top]);
       translate([back_x0, W - rec - 0.01, 0]) cube([back_x1 - back_x0, rec - face + 0.01, back_top]);
       for (yy = [post, W - post]) translate([ax_x, yy, 0]) cylinder(r = kn_r, h = Hb);
+      // a flat plaque on the front for the logo (flush with the tops of the ribs)
+      if (logo) translate([logo_x - 33, rec - 0.8, logo_z - 13]) cube([66, 1, 26]);
     }
     // hollow inside
     translate([rec + wall, rec + wall, floor_t])
@@ -150,7 +185,9 @@ module body_shell() {
     // (the microSD sticks out of the far edge of the board, into the open bay by the doors,
     // so there's nothing to cut here - open the doors and the card is right there)
     // vents: in the front wall, each one sitting in a groove of the corrugation; and under the board
-    for (x = [rib0 + rib_w + (rib_p - rib_w)/2 : rib_p : L - door_t - endf - 6])
+    if (logo) translate([logo_x, rec + wall + 1, logo_z]) rotate([90, 0, 0]) linear_extrude(wall + rec + 3)
+      scale(logo_s) translate([0.4, 0]) logo_2d();
+    for (x = [rib0 + rib_w + (rib_p - rib_w)/2 : rib_p : L - door_t - endf - 6]) if (!logo || abs(x - logo_x) > 34)
       translate([x - 0.8, -1, rail_b + 5]) cube([1.6, rec + wall + 2, Hb - rail_b - rail_t - 10]);
     for (x = [bx0 + 10 : 7 : bx0 + board[0] - 8])
       translate([x, W/2 - 11, -1]) cube([2, 22, floor_t + 2]);
