@@ -86,3 +86,23 @@ container for a **Pi 3B+ running Dockie with no screen** (choose "No screen" whe
 * No fan: `openscad -D 'part="roof"' -D fan=0 -o pi3-roof.stl pi3-container.scad`
 
 ![pi3](pi3-preview.png)
+
+## Stacking them (more than one Dockie)
+`stacker.scad` makes a collar that drops over the roof of one container; the next container sits in
+the top of it. Nothing on the cases changes, so there is nothing to reprint - one collar per join.
+
+![Three containers stacked](preview-stack.png)
+
+| File | Use |
+|---|---|
+| `stacker-zero-on-zero.stl` | a Pi Zero container on a Pi Zero container |
+| `stacker-zero-on-pi3.stl`  | a Pi Zero container on the (bigger) Pi 3 container |
+| `stacker-pi3-on-pi3.stl`   | a Pi 3 container on a Pi 3 container |
+| `stacker-pi3-on-zero.stl`  | a Pi 3 container on a Pi Zero container (top-heavy - better the other way up) |
+
+- Print as it stands (wide end down for the mixed ones), no supports. The seating ridges and the
+  vent openings are all 45 degree shapes.
+- It leaves a 14-17 mm air gap with open vents, so the roof vents and the Pi 3's roof fan still breathe.
+- Both ends of the top rim have a gap for the power cable.
+- Put the biggest container at the bottom. Fit is 0.25 mm a side (`fit` in the file if yours is tight).
+- Not test-printed yet.
