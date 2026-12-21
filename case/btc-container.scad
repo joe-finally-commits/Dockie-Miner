@@ -40,22 +40,31 @@ fan_x = bx0 + board[0]/2;    // fan centre along the container (behind the middl
 fan_z = (rail_b + Ht - rail_t)/2;
 // slide-in sled (tall version): the Pi + HAT screw onto a plate outside the case; the plate slides
 // down two grooves on the inside of the screen wall and the roof rim stops it lifting out
-sled_t = 1.6;                // plate thickness
-sled_x0 = bx0 - 6;           // plate ends (x)
-sled_x1 = bx0 + board[0] + 6;
+// The plate goes BEHIND the Pi, so the screen sits right up against the window. It slides down
+// two channels that stand on the floor and are tied back to the rear wall.
+sled_t = 2;                  // plate thickness
+sled_x0 = bx0 - 4;           // plate ends (x)
+sled_x1 = bx0 + board[0] + 4;
 sled_top = bz0 + board[1];   // plate top (just under the roof rim)
-slot_c = 0.4;                // clearance in the grooves
-// high-cube fan: instead of the back wall, the fan sits on a bracket right behind the Pi
-pi_back = rec + wall + sled_t + post_len + 1.6 + 11 + 1.2;   // back of the Pi (HAT, header, Pi board)
+slot_c = 0.4;                // clearance in the channels
+glass_gap = 0.8;             // air between the screen glass and the inside of the window wall
+sled_post = 3;               // standoff between the plate and the back of the Pi
+pi_back = rec + wall + glass_gap + post_len + 1.6 + 11 + 1.2;   // back of the Pi (screen, HAT, header, Pi board)
+sled_y = pi_back + sled_post;                  // face of the plate that looks at the Pi
+// high-cube fan: instead of the back wall, the fan sits on a bracket right behind the plate
 fan_depth = 10;              // most 30 mm fans are 10 mm thick (7 mm ones fit too)
-fan_gap = 2;                 // air gap between the fan and the Pi
+fan_gap = 1;                 // gap between the plate and the fan
 br_t = 2;                    // bracket plate thickness
-br_y = pi_back + fan_gap + fan_depth;          // front face of the bracket plate
+br_y = sled_y + sled_t + fan_gap + fan_depth;  // front face of the bracket plate
+logo = 1;                    // 1 = "BTC LOTTO" cut through the front as a vent (high-cube only)
+logo_x = bx0 + board[0]/2;   // logo centre: under the screen
+logo_z = floor_t + 13.5;
 br_z = bz0 + board[1]/2;     // fan centre height = middle of the Pi
 // Pi Zero ports on the bottom edge, from the SD end: mini-HDMI 12.4, USB 41.4, PWR 54
 
 // ---------- hinges ----------
-pin_d = 1.95;                // 1.75 mm filament as the pin
+pin_d = 2.1;                 // hole in the frame: a piece of 1.75 mm filament pushes in and stays
+door_pin_d = 2.4;            // hole down the door's hinge tube: loose, so the door swings freely
 kn_r  = 2.4;                 // knuckle radius
 cut_r = 3.1;                 // clearance cut around door knuckles
 ax_x  = L - door_t/2;        // hinge axis x
@@ -108,6 +117,8 @@ module body_shell() {
       // door-end sill and header (doors sit between the posts, in front of these)
       translate([L - door_t - endf, 0, 0]) cube([endf + door_t, W, rail_b]);
       translate([L - door_t - endf, 0, Hb - rail_t - 1]) cube([endf + door_t, W, rail_t + 1 + extra_h]);   // header (taller on high-cube)
+      // a flat plaque under the screen for the logo (flush with the tops of the ribs)
+      if (tall && logo) translate([logo_x - 30, rec - 0.8, logo_z - 11.5]) cube([60, 1, bz0 + board[1]/2 - win[1]/2 - 1 - (logo_z - 11.5)]);
       // corrugation
       ribs_x(post, L - post, rail_b, Ht - rail_t, rec, -1);
       ribs_x(post, L - post, rail_b, Ht - rail_t, W - rec, +1);
@@ -123,7 +134,7 @@ module body_shell() {
     translate([L - door_t, post, rail_b]) cube([door_t + 1, W - 2*post, Hb - rail_t - 1 - rail_b]);
     // clear the door knuckles' swing in the door bands, and the hinge pin holes
     for (yy = [post, W - post]) {
-      for (b = door_bands) translate([ax_x, yy, b[0] - 0.4]) cylinder(r = cut_r, h = b[1] - b[0] + 0.8);
+      translate([ax_x, yy, door_z0 - 0.3]) cylinder(r = cut_r, h = door_h + 0.6);   // room for the door's hinge tube
       translate([ax_x, yy, -1]) cylinder(d = pin_d, h = Ht + 2);
     }
     // screen window (+ a small outside chamfer so it looks set in)
@@ -132,6 +143,8 @@ module body_shell() {
       translate([0, 1 + rec + 0.8, 0]) rotate([90, 0, 0])
         linear_extrude(2.5, scale = [(win[0] + 3)/win[0], (win[1] + 3)/win[1]]) square(win, center = true);
     }
+    // the logo vent, cut through the plaque under the screen
+    if (tall && logo) translate([logo_x, rec + wall + 1, logo_z]) rotate([90, 0, 0]) linear_extrude(wall + rec + 3) logo_2d();
     // screw holes in the standoffs (M2.5 self-tapping)
     // high-cube: a second way out for the power cable, low in the closed end
     if (tall) translate([-1, W/2 - 3.5, floor_t]) cube([rec + wall + 2, 7, 5]);
@@ -161,13 +174,16 @@ module inside_parts() {
       // standoffs for the Pi + HAT stack on the inside of the screen wall
       if (!tall) for (h = holes) translate([bx0 + h[0], rec + wall - 0.01, bz0 + h[1]])
         rotate([-90, 0, 0]) cylinder(d = 6, h = post_len);
-      // grooves for the slide-in sled: an L-shaped guide at each end of the plate
+      // channels for the slide-in sled: at each end of the plate, a fin tied to the back wall with
+      // a lip in front of the plate and one behind it
       if (tall) for (side = [0, 1]) {
-        gx = side == 0 ? sled_x0 - slot_c - 2.5 : sled_x1 + slot_c;
-        lx = side == 0 ? sled_x0 - slot_c : sled_x1 - 2.5;
-        gy = rec + wall - 0.01;
-        translate([gx, gy, floor_t - 0.01]) cube([2.5, sled_t + slot_c + 1.6, sled_top + 0.5 - floor_t]);
-        translate([lx, gy + sled_t + slot_c, floor_t - 0.01]) cube([2.5 + slot_c, 1.6, sled_top + 0.5 - floor_t]);
+        gx = side == 0 ? sled_x0 - slot_c - 2.5 : sled_x1 + slot_c;      // the fin
+        lx = side == 0 ? sled_x0 - slot_c - 0.01 : sled_x1 - 2;          // the lips reach 2 mm over the plate
+        y_f = sled_y - slot_c - 1.6;                                      // front lip
+        y_b = sled_y + sled_t + slot_c;                                   // back lip
+        hh = sled_top + 0.5 - floor_t;
+        translate([gx, y_f, floor_t - 0.01]) cube([2.5, W - rec - wall - y_f + 0.01, hh]);
+        for (yy = [y_f, y_b]) translate([lx, yy, floor_t - 0.01]) cube([2 + slot_c + 0.01, 1.6, hh]);
       }
       if (tall && fan > 0) difference() {        // fan bracket: a plate standing on the floor
         translate([fan_x - fan/2 - 2, br_y, floor_t - 0.01]) cube([fan + 4, br_t, br_z + fan/2 + 1 - floor_t]);
@@ -215,10 +231,10 @@ module door(right = false) {   // modelled closed, in place, for the LEFT (y = p
       // slab
       translate([L - door_t, post + slab_off, door_z0]) cube([door_t, w, door_h]);
       // knuckles + bridge in the two door bands
-      for (b = door_bands) {
-        translate([ax_x, post, b[0]]) cylinder(r = kn_r, h = b[1] - b[0]);
-        translate([L - door_t, post, b[0]]) cube([door_t, slab_off + 0.5, b[1] - b[0]]);
-      }
+      // one hinge tube the full height of the door: the filament pin drops through the top rail,
+      // down the tube and into the sill
+      translate([ax_x, post, door_z0]) cylinder(r = kn_r, h = door_h);
+      translate([L - door_t, post, door_z0]) cube([door_t, slab_off + 0.5, door_h]);
       // two locking bars with cam keepers, and a handle
       for (yb = [post + slab_off + w*0.35, post + slab_off + w*0.75]) {
         translate([L, yb, door_z0 + 1]) cylinder(d = 1.4, h = door_h - 2);
@@ -228,7 +244,7 @@ module door(right = false) {   // modelled closed, in place, for the LEFT (y = p
       // panel stiffener ribs
       for (k = [0.25, 0.5, 0.75]) translate([L - 0.01, post + slab_off + 0.8, door_z0 + door_h*k - 0.4]) cube([0.5, w - 1.6, 0.8]);
     }
-    translate([ax_x, post, door_z0 - 1]) cylinder(d = pin_d, h = door_h + 2);
+    translate([ax_x, post, door_z0 - 1]) cylinder(d = door_pin_d, h = door_h + 2);
     // half of the cable notch at the bottom of the meeting edge
     translate([L - door_t - 1, W/2 - 3.5, door_z0 - 1]) cube([door_t + 3, 7, 3.2]);
   }
@@ -236,16 +252,38 @@ module door(right = false) {   // modelled closed, in place, for the LEFT (y = p
 module sled() {   // modelled in place; printed lying flat (part="sled")
   difference() {
     union() {
-      translate([sled_x0, rec + wall, floor_t]) cube([sled_x1 - sled_x0, sled_t, sled_top - floor_t]);
-      // the same 4 standoffs the old body had, now on the plate
-      for (h = holes) translate([bx0 + h[0], rec + wall + sled_t - 0.01, bz0 + h[1]])
-        rotate([-90, 0, 0]) cylinder(d = 6, h = post_len);
+      translate([sled_x0, sled_y, floor_t]) cube([sled_x1 - sled_x0, sled_t, sled_top - floor_t]);
+      // 4 standoffs that the back of the Pi sits on
+      for (h = holes) translate([bx0 + h[0], sled_y + 0.01, bz0 + h[1]])
+        rotate([90, 0, 0]) cylinder(d = 6, h = sled_post);
     }
-    // window for the screen, open at the top (a thin bar above it would just snap)
-    translate([bx0 + board[0]/2 + win_dx - win[0]/2 - 1, rec + wall - 1, bz0 + board[1]/2 + win_dz - win[1]/2 - 1])
-      cube([win[0] + 2, sled_t + 2, sled_top + 10]);
-    // M2.5 self-tapping screw holes through the standoffs
-    for (h = holes) translate([bx0 + h[0], rec + wall - 1, bz0 + h[1]]) rotate([-90, 0, 0]) cylinder(d = 2.2, h = 10);
+    // a round opening so the fan blows straight onto the back of the Pi
+    translate([fan_x, sled_y - 1, br_z]) rotate([-90, 0, 0]) cylinder(d = 26, h = sled_t + 2);
+    // an arch at the bottom for the fan's cable
+    translate([fan_x - 7, sled_y - 1, floor_t - 1]) cube([14, sled_t + 2, 9]);
+    // M2.5 screw holes right through the standoffs and the plate
+    for (h = holes) translate([bx0 + h[0], sled_y - sled_post - 1, bz0 + h[1]]) rotate([-90, 0, 0]) cylinder(d = 2.3, h = sled_post + sled_t + 2);
+  }
+}
+
+// "BTC LOTTO" and a coin, cut right through the front wall as a vent. Thin upright bars are left
+// across the letters so the middles of the B and the Os stay attached (like a stencil).
+module logo_2d() {
+  cx = -17;                                  // coin centre
+  f = "DejaVu Sans:style=Bold";
+  difference() {
+    union() {
+      translate([cx, 0]) difference() { circle(d = 17.5); circle(d = 14.2); }      // the coin's rim
+      translate([cx + 0.3, 0]) text("B", size = 8.4, font = f, halign = "center", valign = "center");
+      for (dx = [-1.3, 1.1], dy = [-5.7, 4.1]) translate([cx + dx - 0.6, dy]) square([1.2, 1.8]);   // the Bitcoin B's two strokes
+      translate([-6, 1.0]) text("BTC", size = 6.6, font = f, spacing = 1.08);
+      translate([-6, -7.6]) text("LOTTO", size = 6.6, font = f, spacing = 1.08);
+    }
+    // stencil bridges: four across the rim, and one upright through each letter with a middle
+    for (a = [45, 135, 225, 315]) translate([cx, 0]) rotate(a) translate([7.9, 0]) square([2.4, 1.3], center = true);
+    translate([cx + 0.6 - 0.5, -5]) square([1.0, 10]);
+    translate([-2.9 - 0.5, 0.5]) square([1.0, 8]);                                   // B of BTC
+    for (x = [4.55, 22.4]) translate([x - 0.5, -8.2]) square([1.0, 8]);              // the two Os
   }
 }
 
@@ -254,12 +292,13 @@ module door_right() { translate([0, W, 0]) mirror([0, 1, 0]) door(); }
 if (part == "body") body();
 else if (part == "roof") roof();
 else if (part == "door_left")  translate([-(L - door_t), -post, -door_z0]) door();          // print standing up
-else if (part == "sled") rotate([90, 0, 0]) translate([-sled_x0, -(rec + wall), -floor_t]) sled();   // flat, standoffs up
+else if (part == "sled") rotate([-90, 0, 0]) translate([-sled_x0, -(sled_y + sled_t), -floor_t]) sled();   // flat, standoffs up
+else if (part == "logo") logo_2d();
 else if (part == "door_right") translate([-(L - door_t), -(W - post), -door_z0]) door_right();
 else {
   color("#c0502e") body();
   color("#a8432a") translate([0, 0, Ht + RT]) mirror([0, 0, 1]) roof();
   if (tall) color("#e0c060") sled();
   color("#b5482b") { door(); door_right(); }
-  %translate([bx0, rec + wall + post_len + (tall ? sled_t : 0), bz0]) cube([board[0], 15, board[1]]);
+  %translate([bx0, rec + wall + (tall ? glass_gap : post_len), bz0]) cube([board[0], tall ? pi_back - rec - wall - glass_gap : 15, board[1]]);
 }

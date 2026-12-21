@@ -54,7 +54,8 @@ fan_x = cx(32.5);            // the fan sits in the roof, over the processor
 fan_y = W / 2;
 
 // ---------- hinges (same idea as the small case) ----------
-pin_d = 1.95;                // 1.75 mm filament as the pin
+pin_d = 2.1;                 // hole in the frame: a piece of 1.75 mm filament pushes in and stays
+door_pin_d = 2.4;            // hole down the door's hinge tube: loose, so the door swings freely
 kn_r  = 2.4;
 cut_r = 3.1;
 ax_x  = L - door_t / 2;
@@ -137,7 +138,7 @@ module body_shell() {
     translate([L - door_t - endf - 0.5, post + 1.5, rail_b]) cube([endf + 1, W - 2*post - 3, Hb - rail_t - 1 - rail_b]);
     translate([L - door_t, post, rail_b]) cube([door_t + 1, W - 2*post, Hb - rail_t - 1 - rail_b]);
     for (yy = [post, W - post]) {
-      for (b = door_bands) translate([ax_x, yy, b[0] - 0.4]) cylinder(r = cut_r, h = b[1] - b[0] + 0.8);
+      translate([ax_x, yy, door_z0 - 0.3]) cylinder(r = cut_r, h = door_h + 0.6);   // room for the door's hinge tube
       translate([ax_x, yy, -1]) cylinder(d = pin_d, h = Hb + 2);
     }
     // Ethernet + USB in the closed end
@@ -209,10 +210,10 @@ module door(right = false) {
   difference() {
     union() {
       translate([L - door_t, post + slab_off, door_z0]) cube([door_t, w, door_h]);
-      for (b = door_bands) {
-        translate([ax_x, post, b[0]]) cylinder(r = kn_r, h = b[1] - b[0]);
-        translate([L - door_t, post, b[0]]) cube([door_t, slab_off + 0.5, b[1] - b[0]]);
-      }
+      // one hinge tube the full height of the door: the filament pin drops through the top rail,
+      // down the tube and into the sill
+      translate([ax_x, post, door_z0]) cylinder(r = kn_r, h = door_h);
+      translate([L - door_t, post, door_z0]) cube([door_t, slab_off + 0.5, door_h]);
       for (yb = [post + slab_off + w*0.35, post + slab_off + w*0.75]) {
         translate([L, yb, door_z0 + 1]) cylinder(d = 1.4, h = door_h - 2);
         for (zk = [door_z0 + 1, door_z1 - 3]) translate([L - 0.01, yb - 1.4, zk]) cube([0.9, 2.8, 2]);
@@ -220,7 +221,7 @@ module door(right = false) {
       translate([L - 0.01, post + slab_off + w*0.35 - 0.6, door_z0 + door_h*0.45]) cube([1.6, w*0.4 + 1.2, 1.2]);
       for (k = [0.2, 0.4, 0.6, 0.8]) translate([L - 0.01, post + slab_off + 0.8, door_z0 + door_h*k - 0.4]) cube([0.5, w - 1.6, 0.8]);
     }
-    translate([ax_x, post, door_z0 - 1]) cylinder(d = pin_d, h = door_h + 2);
+    translate([ax_x, post, door_z0 - 1]) cylinder(d = door_pin_d, h = door_h + 2);
     // half of a cable notch where the two doors meet
     translate([L - door_t - 1, W/2 - 4, door_z0 - 1]) cube([door_t + 3, 8, 3.6]);
   }

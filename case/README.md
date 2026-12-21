@@ -8,7 +8,8 @@ Pi Zero 2 W + Waveshare 2.13" e-Paper HAT (the Pwnagotchi screen) in a 112 x 48 
 | roof.stl | as is (top face on the bed) | lifts off; its rim locates it and keeps the hinge pins in |
 | door_left.stl / door_right.stl | standing upright, use a brim | each door hinges on a pin |
 
-Hinge pins: two 49 mm pieces of **1.75 mm filament**, pushed down through each corner post and door knuckles before the roof goes on.
+Hinge pins: two 49 mm pieces of **1.75 mm filament**. Each door has one hinge tube down its whole edge: hold the door in place and push the filament down through the hole in the top corner, through the tube and into the sill, before the roof goes on. If a pin is loose in the frame, a dab of glue at the top holds it; don't glue the door.
+(Doors printed before 21 Dec 2026 used small interlocking knuckles that didn't work well. The new doors need the new body.)
 
 Mounting: the Pi + HAT stack screws (M2.5 self-tapping, ~16 mm, through the Pi, an 11 mm standoff and the HAT) into four posts on the inside of the window wall, screen facing out. Double-sided foam tape also works.
 (Bodies printed before 20 Dec 2026 came out **without** those four posts because of a design bug. Fixed now.)
@@ -31,19 +32,22 @@ unchanged, so only the body needs reprinting.
   (25 mm fans use 20 mm hole spacing; the back wall fits up to 40 mm).
 
 ## High-cube version: slide-in sled, cables out the bottom (recommended)
-`body-tall.stl` (or `body-tall-fan30.stl` with a fan) + `sled.stl`. **The same roof and doors fit.**
+`body-tall.stl` (or `body-tall-fan30.stl` with a fan) + `sled.stl`. **The same roof fits; use the new doors.**
 
 * 12 mm taller (62 mm), like a real "high-cube" container. The doors stay where they were, with a
   taller panel above them.
 * **25 mm under the Pi**, so ordinary straight micro-USB plugs fit, ports facing down.
-* **Slide-in sled:** screw the Pi + screen stack onto `sled.stl` at the table (M2.5 screws through
-  the Pi, the 11 mm standoffs and the HAT into the sled's 4 posts, screen facing the sled). Then
-  slide the sled down the two grooves inside the window wall. The roof's rim stops it lifting out.
+* **Slide-in sled (behind the Pi):** screw `sled.stl` onto the **back of the Pi** at the table
+  (M2.5 screws through the HAT, the 11 mm standoffs and the Pi into the sled's 4 posts), screen
+  facing away from the sled. Then slide the sled down the two channels in the middle of the box:
+  the screen ends up right behind the window. The roof's rim stops it lifting out.
+* **Logo vent:** "BTC LOTTO" and a coin are cut through the front under the screen, letting air in
+  low down. (`-D logo=0` leaves the front plain.)
 * **Power:** the cable runs along the floor and out under the doors (as before) **or** through a
   new low slot in the closed end.
-* **Fan (body-tall-fan30):** a 30 mm fan sits on a bracket 2 mm behind the Pi instead of on the
-  back wall. Screw it on the Pi side of the bracket, sticker facing the Pi so it blows onto it.
-  Cables pass under the bracket.
+* **Fan (body-tall-fan30):** a 30 mm fan sits on a bracket just behind the sled. Screw it on the
+  Pi side of the bracket, sticker facing the Pi; it blows through the round hole in the sled onto
+  the back of the Pi. Its cable passes through the arch at the bottom of the sled.
 * **Hinge pins:** cut them **61 mm** long (the posts are taller).
 * The Pi now sits ports-down, so the picture is upside down at first: press **Rotate the screen 180°**
   on Dockie's web page.
