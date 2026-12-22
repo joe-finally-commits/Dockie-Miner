@@ -349,8 +349,12 @@ herd.remember(herd.parse(json.dumps({"dockie": 1, "id": "f" * 16, "name": "Shed"
                                      "cores": [3, 4], "state": "mining", "mood": "hot",
                                      "hist": [None, 2.9e6, 3e6, 3.1e6, 3e6]}).encode(), "192.168.1.54"))
 pk = web.picker_page("192.168.1.60")
-check("66 °C" in pk and "3 of 4" in pk and "Mining" in pk and "warm" in pk,
-      "the dashboard shows each Dockie's temperature, cores and state")
+check("66 °C" in pk and "3 of 4" in pk and "warm" in pk, "the dashboard shows each Dockie's temperature and cores")
+_c = lambda state: web.dev_card(dict(herd.parse(json.dumps({"dockie": 1, "id": "f" * 16, "name": "Shed", "v": "1.9", "rate": 3e6,
+                                     "state": state, "hist": [3e6, 3e6]}).encode(), "192.168.1.54"), asleep=False), here=True)
+check("Mining" not in _c("mining") and web.chip("looking") in _c("looking") and web.chip("stopped") in _c("stopped"),
+      "a card says when a Dockie isn't mining, and nothing extra when it is")
+check(all(_c(x).count("Answering here") == 1 for x in ("mining", "looking")), "...and marks the one answering, once")
 check(pk.count('class="spark"') >= 1 and 'class="meter"' in pk, "...with a speed trend and meters")
 check("Manage Shed" in pk and 'href="http://btc-lotto-shed.local/"' in pk and pk.count("<form") == pk.count('action="/check"') and 'name="pin"' not in pk,
       "Manage opens that Dockie's own page (its own PIN); nothing can be changed from the dashboard")

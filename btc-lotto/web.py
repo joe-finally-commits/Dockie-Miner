@@ -463,7 +463,7 @@ table.herd td+td,table.herd th+th{text-align:right;font-variant-numeric:tabular-
 table.herd tr.me td{font-weight:700}
 
 /* dashboard: every Dockie drawn as the little device it is */
-.devs{display:grid;gap:18px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.devs{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 .dev{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px}
 .dev .device{border-radius:12px;padding:8px}
 .dev .eink{padding:9px 11px}.dev .eink .mid{padding:8px 0 6px;align-items:center}
@@ -475,6 +475,9 @@ table.herd tr.me td{font-weight:700}
 .ds{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px}
 .tag{font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
 .trend{margin-top:14px}.trend .spark{height:36px;margin-top:6px}
+/* cards in a row are the same height: a card with less in it gets a taller speed chart, not a gap */
+.dev .trend{flex:1;display:flex;flex-direction:column}.dev .trend .spark{flex:1 0 36px}.dev .trend~.spacer{flex:none}
+.dev .db>:first-child{margin-top:0}.trend .lab{display:flex;justify-content:space-between;gap:10px}
 .dev .meters{display:grid;gap:14px;margin-top:16px}
 dl.mini{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line)}
 dl.mini div{min-width:0}dl.mini dt{font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
@@ -489,7 +492,10 @@ dl.mini dd{margin:4px 0 0;font-weight:700;overflow:hidden;text-overflow:ellipsis
 .pcap .dot{width:7px;height:7px;margin-right:6px;vertical-align:0}.pcap span{white-space:nowrap}.pcap span:last-child{color:#8c877c}
 .pstrip{display:flex;align-items:center;gap:10px;background:var(--eink);color:var(--eink-ink);border-radius:5px;padding:5px 8px;
   font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;animation:epd 1.1s steps(1,end) .35s both}
-.pstrip .pt{padding:3px 5px;border-radius:2px}.pstrip b{font-size:15px;margin-left:auto}.pstrip i{font-style:normal;font-weight:600;opacity:.75}.pexp{position:relative}
+.pstrip .pt{padding:3px 5px;border-radius:2px}.pstrip b{font-size:15px;margin-left:auto}.pstrip i{font-style:normal;font-weight:600;opacity:.75}
+/* the pill grows over the card rather than pushing it about, so no card ever changes size */
+.pexp{position:relative;z-index:3}.pexp .ppill{position:absolute;top:8px;left:0;right:0;margin:0}.ppill .pstrip{height:29px;box-sizing:border-box}
+.pexp .pcap{margin-top:36px}
 .ptg{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.ptg:focus-visible+.ppill{outline:2px solid var(--accent);outline-offset:2px}
 /* the pill itself grows into the full screen: one e-ink surface, the strip folds away as the picture opens */
 .ppill{display:block;background:var(--eink);color:var(--eink-ink);border-radius:18px;overflow:hidden;cursor:pointer;user-select:none;
@@ -1140,7 +1146,11 @@ def dev_card(p, here=False, awake=(), rate=0, size=None):
         meters += (f'<div><div class="mrow"><span>Cores working{" · easing off to cool down" if co[0] < co[1] else ""}</span><strong>{co[0]} of {co[1]}</strong></div>'
                    f'{meter(co[0], 0, co[1], label=f"{co[0]} of {co[1]} cores")}</div>')
     sp = "" if asleep else sparkline(p.get("hist"))
-    trend = f'<div class="trend"><div class="lab">Speed, last 12 hours</div>{sp}</div>' if sp else ""
+    tag = '<span class="tag">Answering here</span>' if here else ""
+    trend = f'<div class="trend"><div class="lab">Speed, last 12 hours{tag}</div>{sp}</div>' if sp else ""
+    # mining is the normal state, so it goes without saying: only anything else gets a label
+    said = "" if state == "mining" else chip(state)
+    top_row = f'<div class="ds">{said}{"" if trend else tag}</div>' if said or (tag and not trend) else ""
     mini = [("Closest guess", words(p["best"]) if p.get("best") else "-"),
             ("Up for", duration(p["up"]) if not asleep and p.get("up") else "-")]
     mini_html = "".join(f"<div><dt>{k}</dt><dd>{html.escape(v)}</dd></div>" for k, v in mini)
@@ -1149,7 +1159,7 @@ def dev_card(p, here=False, awake=(), rate=0, size=None):
 <div class="device"><div class="eink"><div class="row1"><span>{nm}&gt;</span><span>{"○" if asleep or state in ("stopped", "looking") else "●"} v{html.escape(p["v"])}</span></div>
 <div class="mid"><div class="face{"" if asleep else " blink"}"><div{"" if asleep else ' class="glance"'}>{eyes}</div></div><div class="right">{right}</div></div>
 <div class="row2"><span>{html.escape(where)}</span></div></div>{pico}</div>
-<div class="db"><div class="ds">{chip(state)}{'<span class="tag">Answering here</span>' if here else ""}</div>
+<div class="db">{top_row}
 {trend}{f'<div class="meters">{meters}</div>' if meters else ""}
 <dl class="mini">{mini_html}</dl><div class="spacer"></div>
 <a class="pick btn manage" href="{html.escape(link_for(p), quote=True)}">{LOCK}Manage {nm}</a></div>
