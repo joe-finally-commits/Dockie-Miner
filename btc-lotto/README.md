@@ -88,7 +88,12 @@ sudo reboot
   a newer official version and installs it if there is one. From v2.3 the button on the shared address
   needs no PIN: it is the one thing that page can do, it can only start the normal update, and at most
   once every ten minutes.
-- **Win alert.** Off by default. **Settings → Win alert** gives you a random secret channel name:
+- **Quiet and too-hot alerts (v2.11).** The same switch and channel also tell you when a Dockie hasn't
+  been heard from for 10 minutes (and when it's back), or has spent 10 minutes at or above its
+  ease-off temperature. The other Dockies notice the quiet one, and only one of them sends the
+  message, so it needs at least two Dockies in the herd; if they all lose power at once, nobody is
+  left to tell you.
+- **Win alert.** Off by default. **Settings → Phone alerts** gives you a random secret channel name:
   install the free [ntfy](https://ntfy.sh) app, subscribe to that name, tick the box and save. If a
   Dockie ever wins, your phone gets "Dockie WON a Bitcoin block!". The message never contains your
   Bitcoin address. **Send a test alert** checks it works.

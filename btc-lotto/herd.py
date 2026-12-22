@@ -278,6 +278,7 @@ def ask_update(name="this Dockie"):
 ALERT_EVERY = 60
 TOPIC = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _al = {"get": None, "hook": None}
+_owners = {}                       # id -> scrambled address, for telling our own Dockies from a guest's
 
 
 def alert_packet():
@@ -317,10 +318,27 @@ def _heard_alert(a):
         peer = _peers.get(a["id"])
     if a["id"] == _me or not peer or time.time() - peer["seen"] > GONE or not _al["hook"]:
         return False
+    with _lock:
+        _owners.pop(a["id"], None)
+        _owners[a["id"]] = a["own"]
+        while len(_owners) > MAX_PEERS:
+            _owners.pop(next(iter(_owners)))
     try:
         return bool(_al["hook"](a["topic"], a["on"], a["at"], a["own"]))
     except Exception:
         return False
+
+
+def owned_by(own):
+    """The Dockies (heard from lately) that pay into the same address as us."""
+    with _lock:
+        mine = {i for i, o in _owners.items() if own and o == own}
+    return [p for p in peers() if p["id"] in mine]
+
+
+def not_owned_by(own):
+    with _lock:
+        return [i for i, o in _owners.items() if o != own]
 
 
 def tell_alert():

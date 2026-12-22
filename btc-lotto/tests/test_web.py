@@ -427,6 +427,61 @@ check(herd._heard_alert(herd.parse_alert(al_(), "192.168.1.58")) and web.alert_t
 check(open(web.CONF).read() == conf_before, "...without touching the settings file (so the miner isn't restarted)")
 check(not herd._heard_alert(herd.parse_alert(al_(), "192.168.1.58")), "...and only once")
 check("dockie-fromtheother1" in web.settings_page("x") and "any of my Dockies" in web.settings_page("x"), "the settings page shows the shared channel")
+
+# v2.11: the same channel says when a Dockie goes quiet or stays too hot
+_real_on, _real_me, _real_peers = web.herd_on, herd._me, dict(herd._peers)
+web.herd_on = lambda c=None: True
+A_, B_, G_ = "9" * 16, "8" * 16, "7" * 16              # two of ours and a guest's
+out_, up_ = [], [True]
+web.send_alert = lambda topic, title, text, **k: up_[0] and (out_.append((topic, title, text)) or True)
+_tick = [0]
+def hello_(i, name, v="2.11"):
+    _tick[0] += 1
+    herd.remember(dict(herd.parse(json.dumps({"dockie": 1, "id": i, "name": name, "v": v}).encode(), "192.168.1.58"),
+                       seen=time.time() - 1 + _tick[0] / 1000))
+def own_(i, own=None):
+    herd._heard_alert(herd.parse_alert(al_(id=i, own=own or mine_), "192.168.1.58"))
+def fresh_(me):
+    herd._me = me; web._quiet.update(seen=None, wait=0.0); herd._peers.clear(); herd._owners.clear(); out_.clear()
+    if os.path.exists(os.path.join(web.WEB_DIR, "known.json")): os.remove(os.path.join(web.WEB_DIR, "known.json"))
+fresh_("1" * 16)
+hello_(A_, "Shed"); hello_(G_, "Guest"); own_(A_); own_(G_, "0" * 16)
+web.quiet_check(1000); web.quiet_check(1500)
+check(not out_, "a Dockie quiet for a few minutes (a restart, an update) sends nothing")
+up_[0] = False; web.quiet_check(1610); up_[0] = True; web.quiet_check(1640)
+check(not out_, "a message that couldn't be sent isn't retried straight away")
+web.quiet_check(1800)
+check(len(out_) == 1 and out_[0][1] == "Shed has gone quiet" and "bc1" not in str(out_) and "192.168" not in str(out_),
+      "after 10 minutes the owner is told, by name only; a guest's Dockie is left alone")
+web.quiet_check(9000); web._quiet["seen"] = None; herd._peers.clear(); web.quiet_check(9100); web.quiet_check(9900)
+check(len(out_) == 1, "...once, even if this Dockie restarts in between")
+hello_(A_, "Shed"); web.quiet_check(9910); web.quiet_check(9920)
+check(len(out_) == 2 and out_[1][1] == "Shed is back", "...and once when it's back")
+web._quiet["seen"] = None; herd._peers.clear(); web.quiet_check(50000); web.quiet_check(50300)
+check(len(out_) == 2, "starting up after a power cut doesn't report the others straight away")
+def third_(me, ver="2.11"):
+    fresh_(me); hello_(A_, "Shed"); hello_(B_, "Loft", ver); own_(A_); own_(B_)
+    web.quiet_check(1000); hello_(B_, "Loft", ver); web.quiet_check(1590); hello_(B_, "Loft", ver); web.quiet_check(1700)
+    return len(out_)
+check(third_("1" * 16) == 1 and third_("f" * 16) == 0, "with several Dockies awake, only one sends the message")
+check(third_("f" * 16, "2.10") == 1, "...and never leaves it to one too old to send it")
+fresh_("1" * 16); hello_(A_, "Shed"); own_(A_); web.alert_set(tp_, False)
+web.quiet_check(1000); web.quiet_check(1700); web.alert_set(tp_, True); web.quiet_check(1800)
+hello_(A_, "Shed"); web.quiet_check(1810)
+check(not out_, "switched off: nothing is sent, then or later")
+fresh_("1" * 16); hello_(A_, "Shed"); own_(A_); web.quiet_check(1000); own_(A_, "0" * 16); web.quiet_check(1700)
+check(not out_, "a Dockie that moves to someone else's address isn't watched any more")
+_real_rs = web.read_stats; _t = [80]
+web.read_stats = lambda c: {"temp": _t[0], "connected": True}
+lim_ = web.temp_limit(web.load_cfg()); _t[0] = lim_ + 3
+web._hot.update(since=None, sent=None, wait=0.0); out_.clear()
+web.hot_check(100); web.hot_check(600); _t[0] = lim_ - 1; web.hot_check(650); _t[0] = lim_ + 3; web.hot_check(700); web.hot_check(1200)
+check(not out_, "warm spells that easing off fixes send nothing")
+check(web.hot_check(1310) and "too hot" in out_[0][1] and not web.hot_check(5000) and len(out_) == 1, "10 minutes too hot sends one message")
+check(web.hot_check(1310 + 6 * 3600), "...and another only after 6 hours")
+web.read_stats = _real_rs; web.send_alert = real_send; web.herd_on = _real_on
+fresh_(_real_me); herd._peers.update(_real_peers)
+check("goes quiet or gets too hot" in web.settings_page("x"), "the settings page says what the alerts cover")
 herd._al.update(get=None, hook=None); herd._peers.pop("9" * 16, None)
 cfg_["miner"]["address"] = ""; web.save_cfg(cfg_)
 check(web.alert_to_share() is None, "with no Bitcoin address set, nothing is shared")

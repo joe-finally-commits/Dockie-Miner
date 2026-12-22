@@ -32,7 +32,7 @@ HOST_RE = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])
 NAME_RE = re.compile(r"^[A-Za-z0-9 _-]{1,12}$")
 WORKER_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
 TOPIC_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
-NTFY = "https://ntfy.sh/"        # the only place a win alert is ever sent (free, no account)
+NTFY = "https://ntfy.sh/"        # the only place an alert is ever sent (free, no account)
 EXTRAS = {"off": "Never - home screen only", "5": "Every 5 minutes", "15": "Every 15 minutes",
           "30": "Every 30 minutes", "60": "Every hour"}
 MODELS = {"epd2in13_V4": "Waveshare 2.13\" V4 (current)", "epd2in13_V3": "Waveshare 2.13\" V3 (older)",
@@ -463,7 +463,7 @@ table.herd td+td,table.herd th+th{text-align:right;font-variant-numeric:tabular-
 table.herd tr.me td{font-weight:700}
 
 /* dashboard: every Dockie drawn as the little device it is */
-.devs{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.devs{display:grid;gap:18px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 .dev{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px}
 .dev .device{border-radius:12px;padding:8px}
 .dev .eink{padding:9px 11px}.dev .eink .mid{padding:8px 0 6px;align-items:center}
@@ -886,12 +886,120 @@ def alert_check():
     return False
 
 
+# ---- the same channel also says when a Dockie goes quiet, or stays too hot ----
+QUIET_FOR = 10 * 60        # not heard from for this long: tell the owner (long enough for a restart or an update)
+HOT_FOR = 10 * 60          # at or over its "ease off" temperature for this long: easing off isn't enough
+HOT_AGAIN = 6 * 3600       # at most one "too hot" message in this long
+SEND_AGAIN = 120           # after a message that couldn't be sent, wait this long and look again
+ALERTS_FROM = (2, 11)      # older Dockies don't send these, so they can't be the one to do it
+_quiet = {"seen": None, "wait": 0.0}      # seen: id -> {name, stamp, heard, told}
+_hot = {"since": None, "sent": None, "wait": 0.0}
+
+
+def _quiet_load(now):
+    """Who we knew before a restart. The clock starts again from now, so a power cut that takes out
+    the whole house doesn't make every Dockie report the others as they all start up."""
+    out = {}
+    try:
+        with open(os.path.join(WEB_DIR, "known.json")) as fh:
+            for i, v in list(json.load(fh).items())[:herd.MAX_PEERS]:
+                if re.fullmatch(r"[0-9a-f]{16}", i):
+                    out[i] = {"name": str(v["name"])[:12], "told": int(v["told"]), "stamp": 0, "heard": now}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return out
+
+
+def _quiet_save():
+    path = os.path.join(WEB_DIR, "known.json")
+    try:
+        os.makedirs(WEB_DIR, exist_ok=True)
+        with open(path + ".tmp", "w") as fh:
+            json.dump({i: {"name": v["name"], "told": v["told"]} for i, v in _quiet["seen"].items()}, fh)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
+
+def quiet_check(now=None):
+    """Tell the owner when one of their Dockies stops saying hello, and when it's back. Every Dockie
+    keeps count, but only one (the awake one with the lowest id) sends the message.
+    now is a steady clock, not the time of day: a Pi's time of day jumps when it starts up."""
+    now = time.monotonic() if now is None else now
+    c = load_cfg()
+    if not herd_on(c) or not herd._me:
+        _quiet["seen"] = None
+        return
+    if _quiet["seen"] is None:
+        _quiet["seen"] = _quiet_load(now)
+    seen, on, topic = _quiet["seen"], alert_on(c), alert_topic(c)
+    before = {i: (v["name"], v["told"]) for i, v in seen.items()}
+    ours = herd.owned_by(owner_key(c))
+    for p in ours:
+        v = seen.setdefault(p["id"], {"name": p["name"], "told": 0, "stamp": 0, "heard": now})
+        if p["seen"] != v["stamp"]:
+            v.update(name=p["name"], stamp=p["seen"], heard=now)
+    for i in herd.not_owned_by(owner_key(c)):     # pays into another address now: not ours to watch
+        seen.pop(i, None)
+    while len(seen) > herd.MAX_PEERS:
+        seen.pop(min(seen, key=lambda i: seen[i]["heard"]))
+    here = [i for i, v in seen.items() if v["stamp"] and now - v["heard"] <= herd.GONE]
+    able = {p["id"] for p in ours if ver_key(p["v"]) >= ALERTS_FROM}
+    for i, v in seen.items():
+        gone = now - v["heard"] >= QUIET_FOR
+        back = v["told"] and i in here
+        if not (gone and not v["told"]) and not back:
+            continue
+        # told: 0 = nothing to say, 1 = the owner was told it's gone, 2 = gone while alerts were off
+        if on and v["told"] != 2 and herd._me == min([herd._me] + [j for j in here if j != i and j in able]):
+            if now < _quiet["wait"]:
+                continue
+            if gone:
+                sent = send_alert(topic, f"{v['name']} has gone quiet",
+                                  f"No word from {v['name']} for {int((now - v['heard']) // 60)} minutes. "
+                                  "Check its power and Wi-Fi.", tags="zzz", priority="4")
+            else:
+                sent = send_alert(topic, f"{v['name']} is back", f"{v['name']} is saying hello again.",
+                                  tags="wave", priority="2")
+            if not sent:                     # maybe it's our own internet that's down: look again later
+                _quiet["wait"] = now + SEND_AGAIN
+                continue
+        v["told"] = 0 if back else 1 if on else 2
+    if before != {i: (v["name"], v["told"]) for i, v in seen.items()}:
+        _quiet_save()
+
+
+def hot_check(now=None):
+    """Each Dockie watches its own temperature, so this works with the herd switched off too."""
+    now = time.monotonic() if now is None else now
+    c = load_cfg()
+    st = read_stats(c) or {}
+    t, lim = st.get("temp"), temp_limit(c)
+    if st.get("stale") or not isinstance(t, (int, float)) or t < lim:
+        _hot["since"] = None
+        return False
+    if _hot["since"] is None:
+        _hot["since"] = now
+    if (now - _hot["since"] < HOT_FOR or not alert_on(c) or now < _hot["wait"]
+            or (_hot["sent"] is not None and now - _hot["sent"] < HOT_AGAIN)):
+        return False
+    name = c.get("display", "name", fallback="Dockie")
+    if send_alert(alert_topic(c), f"{name} is too hot",
+                  f"{t:.0f} C for {int((now - _hot['since']) // 60)} minutes, even after easing off at {lim:.0f} C. "
+                  "Check its fan and give it some air.", tags="fire", priority="4"):
+        _hot["sent"] = now
+        return True
+    _hot["wait"] = now + SEND_AGAIN
+    return False
+
+
 def alert_watch():
     while True:
-        try:
-            alert_check()
-        except Exception:
-            pass
+        for check in (alert_check, quiet_check, hot_check):
+            try:
+                check()
+            except Exception:
+                pass
         time.sleep(30)
 
 
@@ -1649,13 +1757,15 @@ To add one: set up another Pi the same way and give it the same Bitcoin address.
 <p class="hint">One address for all your Dockies: whichever is switched on answers it and lets you
 pick. {shared_note(c)}</p></div>
 
-<div class="card"><h2>Win alert</h2>
-<label class="check"><input type="checkbox" name="alert" value="yes"{" checked" if v.get("alert") == "yes" else ""}>Send an alert to my phone if any of my Dockies wins</label>
+<div class="card"><h2>Phone alerts</h2>
+<label class="check"><input type="checkbox" name="alert" value="yes"{" checked" if v.get("alert") == "yes" else ""}>Tell my phone if any of my Dockies wins, goes quiet or gets too hot</label>
+<p class="hint"><b>Quiet</b> means the others haven't heard from it for 10 minutes, so it needs two or more Dockies with
+<b>More Dockies</b> switched on. <b>Too hot</b> means 10 minutes at its ease-off temperature or above.</p>
 <ol class="steps"><li>Install the free <b>ntfy</b> app on your phone (iPhone or Android). No account needed.</li>
 <li>In the app tap <b>+</b> and type this secret channel name:</li></ol>
 <label for="topic">Channel name</label><input id="topic" name="topic" value="{e('topic')}" maxlength="64" autocapitalize="off" spellcheck="false" autocomplete="off">
-<p class="hint">Tick the box and press <b>Save settings</b>. The alert goes through ntfy.sh and only says that
-{html.escape(dsp.get("name", "Dockie"))} won - never your Bitcoin address. Anyone who knows the channel name could read it, so keep
+<p class="hint">Tick the box and press <b>Save settings</b>. Alerts go through ntfy.sh and only say which Dockie
+it is and what happened - never your Bitcoin address. Anyone who knows the channel name could read it, so keep
 it to yourself.</p>
 <p class="hint"><b>One channel for all your Dockies:</b> save it here and your other Dockies (the ones paying into the same
 Bitcoin address, with <b>More Dockies</b> switched on) copy the channel name and the on/off switch within a minute or two.
