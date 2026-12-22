@@ -503,11 +503,12 @@ dl.mini dd{margin:4px 0 0;font-weight:700;overflow:hidden;text-overflow:ellipsis
 .pexp:hover .pmore,.ptg:checked+.ppill .pmore{grid-template-rows:1fr;opacity:1}
 .pchev{width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);margin-left:2px}
 .ppill .pe{border-radius:0;animation:none}
-.pspec{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0;padding:8px 10px;border-top:1.5px solid var(--eink-ink);
-  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.pspec dt{font-size:9px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.65}
-.pspec dd{margin:1px 0 0;font-weight:700;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.phint{display:block;font:10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:0 10px 9px}
+/* under the picture, the details sit on the device's own dark, not on the e-ink, so it's clear what's screen */
+.ppill .pmore>span{background:#2b2924;color:#e9e5dc}
+.pspec{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0;padding:10px 10px 6px}
+.pspec dt{font:600 9.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8c877c}
+.pspec dd{margin:2px 0 0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phint{display:block;font-size:11.5px;line-height:1.45;color:#a9a397;padding:2px 10px 10px}.phint b{color:#e9e5dc}
 .pe{background:var(--eink);color:var(--eink-ink);border-radius:5px;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   animation:epd 1.1s steps(1,end) .35s both}
 .pt{display:flex;justify-content:space-between;background:var(--eink-ink);color:var(--eink);font:700 10.5px/1 ui-monospace,Menlo,Consolas,monospace;
