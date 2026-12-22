@@ -43,11 +43,13 @@ back_wins = [[47.7, 26, 8],                     // power and USB (micro-USB plug
 
 // ---------- the screen, sliding into the front wall ----------
 hat = [65, 30.5];
-hx0 = (X - hat[0]) / 2;
+shift = -1.5;                // the picture isn't in the middle of the HAT: this centres it in the window
+hx0 = (X - hat[0]) / 2 + shift;
 hz0 = 7.5;                   // bottom edge of the HAT's board
 post_len = 1.8;              // glass thickness: the board sits this far off the wall
 slide_gap = 0.4;
-slide_c = 0.3;
+slide_c = 0.5;               // play for the board in its slot, at the ends and front to back (was 0.3: tight)
+flare = 0.8;                 // the slot opens out by this much over its top 4 mm, to start the board off
 grip = 2;
 fpc_side = 0;                // the end the flat orange cable folds round: 0 = left seen from the front
 fpc_room = 2.5;
@@ -78,7 +80,7 @@ module shell() {
     // (the same 45 degree slope as the plinth, a little looser), leaving a thin chamfered lip
     taper(H - nest, plinth - fit, H + 0.01, plinth - nest - fit);
     // screen window, with a 45 degree chamfer on the outside
-    translate([hx0 + hat[0]/2, 0, hz0 + hat[1]/2]) {
+    translate([X/2, 0, hz0 + hat[1]/2]) {
       cube([win[0], 3 * wall, win[1]], center = true);
       hull() {
         translate([0, -0.01, 0]) cube([win[0] + 2.4, 0.02, win[1] + 2.4], center = true);
@@ -137,11 +139,17 @@ module inside() {
     yb = y_back + (f ? fpc_back : 0);
     xs = xe - d*out;
     translate([min(xs - d*1.6, xe + d*grip), y0, floor_t - 0.01]) cube([1.6 + grip + out, yb + 1.4 - y0, hz0 - floor_t]);
-    translate([0, 0, hz0 - 0.01]) {
-      h = hat[1] - 1;
-      translate([min(xs - d*1.6, xs), y0, 0]) cube([1.6, yb + 1.4 - y0, h]);
-      if (!f) translate([min(xe, xe + d*grip), y0, 0]) cube([grip, y_front - y0, h]);
-      translate([min(xs, xe + d*grip), yb, 0]) cube([grip + out, 1.4, h]);
+    h = hat[1] - 1;
+    translate([0, 0, hz0 - 0.01]) difference() {
+      union() {
+        translate([min(xs - d*1.6, xs), y0, 0]) cube([1.6, yb + 1.4 - y0, h]);
+        if (!f) translate([min(xe, xe + d*grip), y0, 0]) cube([grip, y_front - y0, h]);
+        translate([min(xs, xe + d*grip), yb, 0]) cube([grip + out, 1.4, h]);
+      }
+      hull() {                                   // the flared mouth of the slot
+        translate([min(xs, xe + d*(grip + 1)), y_front, h - 4]) cube([grip + 1 + out, yb - y_front, 0.01]);
+        translate([min(xs - d*flare, xe + d*(grip + 1)), y_front - flare, h]) cube([grip + 1 + out + flare, yb - y_front + 2*flare, 0.01]);
+      }
     }
   }
 }

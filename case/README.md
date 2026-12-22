@@ -176,8 +176,10 @@ the left. Same wiring and fan wiring as the mini (above).
   like; the side vents and the fan keep breathing when the lid is covered.
 - **Lid:** a plain plate that drops in onto a ledge, sitting level with the recess. The logo is
   engraved in it, and the slot at the back is to lift it out with a fingernail.
-- **Screen:** slides in from the top exactly as in the mini (same channels, same flat-cable room on
-  the left end).
+- **Screen:** slides in from the top as in the mini, with the same flat-cable room on the left end.
+- **Second print:** the first one came out well, but the picture sat about 1.5 mm too far right in the
+  window and the slot was tight. The slot is now 1.5 mm further left (`shift`), a little looser
+  (`slide_c`) and flared at the top (`flare`). The lid hasn't changed.
 - **Pi:** screws to four posts on the floor, sockets to the back.
 
 Print `unit-body.stl` upright (no supports) and `unit-lid.stl` as exported (top face down).
