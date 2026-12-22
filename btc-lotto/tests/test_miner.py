@@ -81,4 +81,40 @@ assert m2.block_found and json.load(open(os.path.join(d, "best.json")))["blocks"
 m3 = miner.Miner(cfg)
 assert m3.block_found, "the win must survive a restart"
 print("block win remembered across restarts ok")
+# low power: read from the Pi, then find the fastest number of cores by trying
+pd = tempfile.mkdtemp(); hw = os.path.join(pd, "hwmon1"); os.mkdir(hw)
+miner.HWMON, miner.FIRMWARE = os.path.join(pd, "hwmon*"), os.path.join(pd, "fw")
+def put(f, v): open(f, "w").write(v)
+assert miner.low_power() is None, "no sensor: say nothing"
+put(os.path.join(hw, "name"), "rpi_volt\n"); put(os.path.join(hw, "in0_lcrit_alarm"), "1\n")
+assert miner.low_power() is True
+put(os.path.join(hw, "in0_lcrit_alarm"), "0\n"); assert miner.low_power() is False
+put(miner.FIRMWARE, "50005\n"); assert miner.low_power() is True
+put(miner.FIRMWARE, "50000\n"); assert miner.low_power() is False, "low in the past isn't low now"
+
+class Flag: value = 0
+def pi(holds, threads=4, hot=None, again=None):
+    """A pretend Pi whose power only holds up with `holds` cores or fewer. Returns the miner after an hour."""
+    c = configparser.ConfigParser()
+    c.read_dict({"miner": {"address": "bc1qtest", "threads": "1"}, "paths": {"state_dir": tempfile.mkdtemp()}})
+    q = miner.Miner(c); q.threads = q.active = q.cap = threads; q.paused = [Flag() for _ in range(threads)]
+    h = [holds]; miner.low_power = lambda: q.active > h[0]
+    q.seen_power = set()
+    def go(secs, t0):
+        for k in range(0, secs, 10):
+            q.rate = q.active * (600 if q.active > h[0] else 1400) * 58
+            if hot and hot(k): q.active = max(1, q.cap - 1)
+            q.power_check(t0 + k); q.seen_power.add(q.power)
+    go(3600, q.started)
+    if again is not None: h[0] = again; go(2 * 86400, q.started + 3600)
+    return q
+q = pi(4); assert q.active == 4 and q.power == "" and q.seen_power == {""}, "good power: nothing changes"
+q = pi(3); assert q.active == q.cap == 3 and q.power == "saving" and [p.value for p in q.paused] == [0, 0, 0, 1]
+q = pi(2); assert q.active == 2 and q.power == "saving", "keeps going past 3 slow cores to find 2 fast ones"
+q = pi(1); assert q.active == 4 and q.power == "low", "one fast core is slower than four slow ones: use them all"
+q = pi(0); assert q.active == 4 and q.power == "low" and all(p.value == 0 for p in q.paused)
+q = pi(2, again=4); assert q.active == 4 and q.power == "", "a better power supply is noticed within a day"
+q = pi(2, hot=lambda k: k > 200); assert q.trial is None and q.cap == 4, "heat comes first"
+q = pi(3); q.trial = {"at": 0, "seen": {}}; q.end_trial(5); assert q.cap == 4 and q.next_trial == 5
+print("low power ok")
 print("ALL TESTS PASSED")

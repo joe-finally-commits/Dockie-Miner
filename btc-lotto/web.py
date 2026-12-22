@@ -704,6 +704,13 @@ def temp_word(temp, lim):
     return "easing off to cool down" if temp >= lim else "warm" if temp >= lim - 8 else "fine"
 
 
+def cores_word(act, thr, power=""):
+    """Why some cores are resting, if they are."""
+    if act >= thr:
+        return ""
+    return " · resting some to save power" if power == "saving" else " · easing off to cool down"
+
+
 def temp_meter(temp, lim):
     lim = lim or 75
     return meter(temp, 30, 90, warn=lim - 8, bad=lim, mark=lim,
@@ -999,9 +1006,46 @@ def hot_check(now=None):
     return False
 
 
+POWER_FOR = 15 * 60        # long enough for the miner to have tried its own fix
+POWER_CLEAR = 3600
+_power = {"since": None, "ok": None, "wait": 0.0}
+
+
+def power_check(now=None):
+    """Tell the owner once when this Pi's power supply is too weak, and not again until it's been
+    fine for an hour. The note is kept in a file, as weak power also makes a Pi restart."""
+    now = time.monotonic() if now is None else now
+    c = load_cfg()
+    st = read_stats(c) or {}
+    mark = os.path.join(WEB_DIR, "power-told")
+    if not st.get("connected") or "power" not in st:
+        _power.update(since=None, ok=None)
+        return False
+    if not st["power"]:
+        _power["since"] = None
+        _power["ok"] = now if _power["ok"] is None else _power["ok"]
+        if now - _power["ok"] >= POWER_CLEAR and os.path.exists(mark):
+            os.remove(mark)
+        return False
+    _power["ok"] = None
+    _power["since"] = now if _power["since"] is None else _power["since"]
+    if now - _power["since"] < POWER_FOR or now < _power["wait"] or not alert_on(c) or os.path.exists(mark):
+        return False
+    name = c.get("display", "name", fallback="Dockie")
+    extra = " It's resting some cores, which is the fastest it can go for now." if st["power"] == "saving" else ""
+    if send_alert(alert_topic(c), f"{name} is short of power",
+                  f"The Pi isn't getting enough volts, so it's running slowly.{extra} "
+                  "Try a short, thick cable and the official power supply.", tags="electric_plug", priority="3"):
+        with open(mark, "w") as fh:
+            fh.write("1")
+        return True
+    _power["wait"] = now + SEND_AGAIN
+    return False
+
+
 def alert_watch():
     while True:
-        for check in (alert_check, quiet_check, hot_check):
+        for check in (alert_check, quiet_check, hot_check, power_check):
             try:
                 check()
             except Exception:
@@ -1143,13 +1187,15 @@ def dev_card(p, here=False, awake=(), rate=0, size=None):
                    f'<strong>{t:.0f} °C</strong></div>{temp_meter(t, lim)}</div>')
     co = p.get("cores")
     if co and co[1] and not asleep:
-        meters += (f'<div><div class="mrow"><span>Cores working{" · easing off to cool down" if co[0] < co[1] else ""}</span><strong>{co[0]} of {co[1]}</strong></div>'
+        meters += (f'<div><div class="mrow"><span>Cores working{cores_word(co[0], co[1], p.get("power"))}</span><strong>{co[0]} of {co[1]}</strong></div>'
                    f'{meter(co[0], 0, co[1], label=f"{co[0]} of {co[1]} cores")}</div>')
     sp = "" if asleep else sparkline(p.get("hist"))
     tag = '<span class="tag">Answering here</span>' if here else ""
     trend = f'<div class="trend"><div class="lab">Speed, last 12 hours{tag}</div>{sp}</div>' if sp else ""
     # mining is the normal state, so it goes without saying: only anything else gets a label
     said = "" if state == "mining" else chip(state)
+    if p.get("power") and not asleep:
+        said += '<span class="chip warn"><span class="dot warn"></span>Low power</span>'
     top_row = f'<div class="ds">{said}{"" if trend else tag}</div>' if said or (tag and not trend) else ""
     mini = [("Closest guess", words(p["best"]) if p.get("best") else "-"),
             ("Up for", duration(p["up"]) if not asleep and p.get("up") else "-")]
@@ -1236,7 +1282,7 @@ def picker_page(local_ip, live=False):
             "rate": _n(st.get("hashrate")), "total": _n(st.get("lifetime_hashes")), "best": _n(st.get("best_difficulty")),
             "up": _n(st.get("uptime")), "temp": _n(st.get("temp")) or None,
             "lim": temp_limit(c),
-            "cores": [int(_n(st.get("active_threads"))), int(_n(st.get("threads")))],
+            "cores": [int(_n(st.get("active_threads"))), int(_n(st.get("threads")))], "power": "" if st.get("stale") else st.get("power", ""),
             "state": herd.state_of(st), "mood": mood(st) if st else "", "hist": herd.spark(st.get("history")),
             "asleep": False, "me": True, "pico": pico_state()}
     others = herd.peers() if herd_on(c) else []
@@ -1475,6 +1521,12 @@ def status_page(csrf, rotated=False, seen=False, live=False, updating=False):
     if seen:
         msgs += f'<div class="ok">{n} is back to its normal screen. The win stays recorded on this page.</div>'
 
+    if st.get("power") and not st.get("stale"):
+        doing = (f"{n} found it's quicker with {act} of its {thr} cores for now, so it's resting the others."
+                 if st["power"] == "saving" else f"{n} tries using fewer cores to see if that's quicker, and keeps whatever works best.")
+        msgs += (f'<div class="err"><b>Low power.</b> The Pi isn\'t getting enough volts, so it slows itself down. {doing} '
+                 'To fix it properly, use a short, thick cable and the official Raspberry Pi power supply for this model.</div>')
+
     # ---- the big question: have we won? ----
     if st.get("block_found"):
         bw = st.get("block_when")
@@ -1509,13 +1561,12 @@ It can be spent after about 100 more blocks (roughly 17 hours).</p>
 
     # ---- hero: how fast right now ----
     num, unit = split_rate(st.get("hashrate", 0))
-    easing = bool(temp) and act < thr
     gauges = ""
     if temp:
         gauges += (f'<div><div class="mrow"><span>Temperature · {html.escape(temp_word(temp, lim))}</span>'
                    f'<strong>{temp:.0f} °C</strong></div>{temp_meter(temp, lim)}</div>')
     if thr:
-        gauges += (f'<div><div class="mrow"><span>Cores working{" · easing off to cool down" if easing else ""}</span>'
+        gauges += (f'<div><div class="mrow"><span>Cores working{cores_word(act, thr, st.get("power")) if temp else ""}</span>'
                    f'<strong>{act} of {thr}</strong></div>{meter(act, 0, thr, label=f"{act} of {thr} cores")}</div>')
     hero = f"""<div class="slab"><div class="sg"><div><div class="lab"><span class="dot {dot}{" pulse" if dot == "good" else ""}"></span>Speed now</div>
 <div class="fig">{html.escape(num)}<span class="u">{html.escape(unit)}</span></div>
@@ -1686,6 +1737,7 @@ def guide_page(csrf):
         ("A block / a win", "If one guess scores high enough, Dockie has found a Bitcoin block: about 3.125 BTC, sent to your address by the network. The page turns green and (if you switched it on) your phone gets an alert."),
         ("The herd", "All the Dockies on your home network. Each one guesses on its own, so two means twice the guesses. They share stats with each other, never anything secret."),
         ("Easing off", "When the chip passes the temperature you set, Dockie rests some cores until it cools. Slower for a while, and kinder to the Pi."),
+        ("Low power", "The Pi isn't getting enough volts, usually because of a thin cable or a weak plug, so it slows its own chip right down. Dockie tests whether fewer cores go faster and keeps the best, but only a better cable or power supply really fixes it."),
         ("24-hour average", "The speed averaged over the last day. Steady is good; dips usually mean it was warm or the Wi-Fi dropped."),
         ("Time mining / Since restart", "How long it has mined in total, and how long since it last started up (updates and power cuts restart it)."),
     ]
@@ -1768,7 +1820,7 @@ To add one: set up another Pi the same way and give it the same Bitcoin address.
 pick. {shared_note(c)}</p></div>
 
 <div class="card"><h2>Phone alerts</h2>
-<label class="check"><input type="checkbox" name="alert" value="yes"{" checked" if v.get("alert") == "yes" else ""}>Tell my phone if any of my Dockies wins, goes quiet or gets too hot</label>
+<label class="check"><input type="checkbox" name="alert" value="yes"{" checked" if v.get("alert") == "yes" else ""}>Tell my phone if any of my Dockies wins, goes quiet, gets too hot or is short of power</label>
 <p class="hint"><b>Quiet</b> means the others haven't heard from it for 10 minutes, so it needs two or more Dockies with
 <b>More Dockies</b> switched on. <b>Too hot</b> means 10 minutes at its ease-off temperature or above.</p>
 <ol class="steps"><li>Install the free <b>ntfy</b> app on your phone (iPhone or Android). No account needed.</li>

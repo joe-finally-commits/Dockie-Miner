@@ -483,9 +483,25 @@ web.hot_check(100); web.hot_check(600); _t[0] = lim_ - 1; web.hot_check(650); _t
 check(not out_, "warm spells that easing off fixes send nothing")
 check(web.hot_check(1310) and "too hot" in out_[0][1] and not web.hot_check(5000) and len(out_) == 1, "10 minutes too hot sends one message")
 check(web.hot_check(1310 + 6 * 3600), "...and another only after 6 hours")
+# v2.13: low power
+_st = {"connected": True, "power": "low", "active_threads": 4, "threads": 4, "temp": 40}
+web.read_stats = lambda c: dict(_st); out_.clear()
+check(not web.power_check(1000) and not web.power_check(1800) and web.power_check(1910) and "short of power" in out_[0][1],
+      "weak power that lasts sends one message")
+web._power.update(since=None, ok=None)
+check(not web.power_check(2000) and not web.power_check(9000) and len(out_) == 1, "...and not again, even after a restart")
+_st["power"] = ""; web.power_check(10000); web.power_check(13700); _st["power"] = "saving"; web.power_check(14000)
+check(web.power_check(15000) and "resting some cores" in out_[1][2], "...until it has been fine for an hour")
+_st.update(active_threads=3)
+check("Low power." in web.status_page("x") and "3 of its 4 cores" in web.status_page("x") and "resting some to save power" in web.status_page("x"),
+      "the status page explains it and what to do")
+_hp = herd.parse(herd.hello_for(_st, "Shed", "2.13"), "192.168.1.58")
+check(_hp["power"] == "saving" and "Low power" in web.dev_card(dict(_hp, asleep=False)) and "Low power" not in web.dev_card(dict(_hp, asleep=False, power="")),
+      "...and so does its card on every Dockie's dashboard")
+check(herd.parse(json.dumps({"dockie": 1, "id": "e" * 16, "power": ["<b>"]}).encode(), "192.168.1.58")["power"] == "", "an odd power value from the network is ignored")
 web.read_stats = _real_rs; web.send_alert = real_send; web.herd_on = _real_on
 fresh_(_real_me); herd._peers.update(_real_peers)
-check("goes quiet or gets too hot" in web.settings_page("x"), "the settings page says what the alerts cover")
+check("goes quiet, gets too hot or is short of power" in web.settings_page("x"), "the settings page says what the alerts cover")
 herd._al.update(get=None, hook=None); herd._peers.pop("9" * 16, None)
 cfg_["miner"]["address"] = ""; web.save_cfg(cfg_)
 check(web.alert_to_share() is None, "with no Bitcoin address set, nothing is shared")

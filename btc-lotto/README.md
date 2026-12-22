@@ -93,6 +93,11 @@ sudo reboot
   ease-off temperature. The other Dockies notice the quiet one, and only one of them sends the
   message, so it needs at least two Dockies in the herd; if they all lose power at once, nobody is
   left to tell you.
+- **Low power (v2.13).** If the Pi isn't getting enough volts it slows its chip to 600 MHz. Dockie
+  notices, times itself with all its cores and then with one fewer at a time (a few minutes), and
+  keeps whichever is fastest; it looks again once a day and after a restart. The dashboard shows
+  **Low power** and, with phone alerts on, you get one message. The real fix is a short, thick cable
+  and the official power supply for that Pi.
 - **Win alert.** Off by default. **Settings → Phone alerts** gives you a random secret channel name:
   install the free [ntfy](https://ntfy.sh) app, subscribe to that name, tick the box and save. If a
   Dockie ever wins, your phone gets "Dockie WON a Bitcoin block!". The message never contains your

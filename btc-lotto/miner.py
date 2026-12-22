@@ -5,7 +5,7 @@ Speaks Stratum v1 to a solo pool. Only your *receiving address* is used: no keys
 phrases ever touch this device. Writes live stats to STATS_DIR/stats.json for the display and
 the settings page, and restarts itself (via systemd) when the config file changes.
 """
-import configparser, hashlib, json, logging, multiprocessing as mp, os, signal, socket, struct, sys, time
+import configparser, glob, hashlib, json, logging, multiprocessing as mp, os, signal, socket, struct, sys, time
 
 DIFF1 = 0xFFFF * 2 ** 208
 log = logging.getLogger("miner")
@@ -81,6 +81,37 @@ def worker(idx, conn, results, paused):
             work = None
 
 
+HWMON = "/sys/class/hwmon/hwmon*"
+FIRMWARE = "/sys/devices/platform/soc/soc:firmware/get_throttled"
+STEP = 100                   # seconds to give each number of cores before judging its speed (the speed is a 60 s average)
+TRY_AGAIN = 24 * 3600        # look again this often, in case the power supply has been sorted out
+
+
+def low_power():
+    """Is the Pi short of volts right now? True / False, or None where it can't tell us. When it is,
+    the Pi slows its own chip right down (to 600 MHz), whatever we ask for."""
+    known = False
+    for d in glob.glob(HWMON):
+        try:
+            with open(os.path.join(d, "name")) as f:
+                if f.read().strip() != "rpi_volt":
+                    continue
+            with open(os.path.join(d, "in0_lcrit_alarm")) as f:
+                known = True
+                if int(f.read()):
+                    return True
+        except (OSError, ValueError):
+            pass
+    try:
+        with open(FIRMWARE) as f:
+            known = True
+            if int(f.read().strip(), 16) & 1:
+                return True
+    except (OSError, ValueError):
+        pass
+    return False if known else None
+
+
 HISTORY_EVERY = 600          # seconds between chart points
 HISTORY_POINTS = 150         # a bit over 24 hours
 
@@ -125,6 +156,11 @@ class Miner:
         self.pipes = []
         self.procs = []
         self.active = self.threads
+        self.cap = self.threads          # cores to use: fewer than the setting only if that's faster (weak power)
+        self.lows = []                   # the last minute of low-power readings
+        self.trial = None                # {"at", "seen": {cores: speed}} while finding the best number of cores
+        self.next_trial = 0
+        self.power = ""                  # "", "low", or "saving" (resting cores because it's faster that way)
         self.temp = None
         self.stop = False
         self.history = self._load_history()
@@ -186,6 +222,7 @@ class Miner:
             "history": self.history,
             "time": time.time(), "uptime": time.time() - self.started, "hashrate": self.rate,
             "hashes": self.hash_total, "threads": self.threads, "active_threads": self.active,
+            "power": self.power,
             "accepted": self.accepted, "rejected": self.rejected, "pool": self.pool,
             "connected": self.connected, "pool_difficulty": self.pool_diff, "network_difficulty": self.net_diff,
             "best_difficulty": self.best["diff"], "best_when": self.best["when"],
@@ -341,9 +378,60 @@ class Miner:
             self.active -= 1
             self.paused[self.active].value = 1
             log.warning("CPU %.0f C - easing off to %d thread(s)", self.temp, self.active)
-        elif self.temp < self.temp_limit - 7 and self.active < self.threads:
+        elif self.temp < self.temp_limit - 7 and self.active < self.cap:
             self.paused[self.active].value = 0
             self.active += 1
+
+    def use_cores(self, n):
+        self.cap = n
+        for i, p in enumerate(self.paused):
+            p.value = 0 if i < n else 1
+        self.active = n
+
+    def power_check(self, now):
+        """Short of power, the Pi drops every core to its slowest speed. Resting a core or two can
+        save enough for the rest to run flat out, so try it: measure all the cores, then one fewer at
+        a time until the power holds up, and keep whichever was fastest."""
+        low = low_power()
+        if low is None:
+            return
+        self.lows = (self.lows + [low])[-6:]
+        t = self.trial
+        if t and self.active < self.cap:             # getting hot: that's more urgent, try again later
+            self.end_trial(now + 3600)
+        elif t and now - t["at"] >= STEP:
+            t["seen"][self.cap] = self.rate
+            if any(self.lows) and self.cap > 1:
+                self.use_cores(self.cap - 1)
+                t["at"], self.lows = now, []
+            else:
+                seen = t["seen"]
+                best = max(seen, key=seen.get)
+                if seen[best] < seen[self.threads] * 1.05:        # not worth it: use them all
+                    best = self.threads
+                self.trial, self.next_trial = None, now + TRY_AGAIN
+                if best != self.cap:
+                    self.use_cores(best)
+                    self.lows = []
+                if len(seen) > 1:
+                    log.warning("low power - speed by cores %s: using %d",
+                                {k: round(v) for k, v in seen.items()}, best)
+        elif not t and now >= self.next_trial and self.threads > 1 and now - self.started > 120:
+            if self.cap < self.threads or (sum(self.lows) >= 3 and self.active == self.cap):
+                self.use_cores(self.threads)
+                self.trial, self.lows = {"at": now, "seen": {}}, []
+        if self.trial:
+            self.power = self.power or "low"
+        elif self.cap < self.threads:
+            self.power = "saving"
+        else:
+            self.power = "low" if sum(self.lows) >= (1 if self.power else 3) else ""
+
+    def end_trial(self, again):
+        """Stop a test part-way (too hot, or the pool went away) and go back to all the cores."""
+        if self.trial:
+            self.trial, self.next_trial = None, again
+            self.cap = self.threads
 
     def run(self):
         self.start_workers()
@@ -364,6 +452,7 @@ class Miner:
                     self.rate = sum(w[1] for w in self.rate_window) / span if span > 1 else 0
                     if now - last_temp > 10:
                         self.thermal()
+                        self.power_check(now)
                         last_temp = now
                     if now - last_stats > 5:
                         self.write_stats()
@@ -378,6 +467,7 @@ class Miner:
                 log.warning("pool problem: %s - retrying in %ds", e, backoff)
                 self.connected = False
                 self.job = None
+                self.end_trial(time.time() + 300)
                 self.write_stats()
                 try:
                     self.sock and self.sock.close()

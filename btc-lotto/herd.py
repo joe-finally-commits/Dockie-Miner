@@ -38,6 +38,7 @@ PUBLISH = ["avahi-publish", "-a", "-R"]   # the tests swap in a stand-in
 LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 SPARK = 12                         # hourly speeds shared for the little trend line
 STATES = ("mining", "looking", "stopped")
+POWER = ("low", "saving")          # short of power; or resting some cores because of it
 MOODS = ("work", "happy", "proud", "party", "hot", "sleepy", "lost", "lucky", "grumpy", "glum")
 
 _lock = threading.Lock()
@@ -136,7 +137,7 @@ def parse(data, ip):
     md = m.get("mood") if isinstance(m.get("mood"), str) and m.get("mood") in MOODS else ""
     return {"id": pid, "ip": ip, "name": name or "Dockie", "v": ver, "host": host,
             "temp": _num(m.get("temp"), 150) or None, "lim": _num(m.get("lim"), 150) or None,
-            "cores": cores, "state": state, "mood": md, "hist": hist,
+            "cores": cores, "power": m.get("power") if m.get("power") in POWER else "", "state": state, "mood": md, "hist": hist,
             "pool": _clean(m.get("pool"), ".-_", 24), "pico": parse_pico(m.get("pico")),
             "lead": m.get("lead") is True or m.get("lead") == 1, "can": m.get("can") is True or m.get("can") == 1,
             "rate": _num(m.get("rate")), "total": _num(m.get("total")), "best": _num(m.get("best")),
@@ -423,6 +424,7 @@ def hello_for(st, name, version):
          "can": 1 if _shared["can"] else 0,
          "temp": round(_num(st.get("temp"), 150), 1) or None, "lim": round(_num(st.get("temp_limit"), 150)) or None,
          "cores": [int(_num(st.get("active_threads"), 256)), int(_num(st.get("threads"), 256))],
+         "power": st.get("power") if st.get("power") in POWER else "",
          "state": state_of(st), "mood": md if md in MOODS else "",
          "pico": pico_packet(st.get("pico")),
          "pool": (st.get("pool") or "").split(":")[0][:24],
