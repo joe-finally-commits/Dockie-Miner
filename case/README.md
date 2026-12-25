@@ -185,3 +185,29 @@ the left. Same wiring and fan wiring as the mini (above).
 Print `unit-body.stl` upright (no supports) and `unit-lid.stl` as exported (top face down).
 Screws: 4 x M2.5 x 5 mm self-tapping for the Pi, 4 x M3 for a 30 mm fan. `-D fan=0` gives vents
 in place of the fan.
+
+## The desk unit for a Pi 3 (102 x 65 x 44 mm)
+`dockie-unit-pi3.scad` - the same plain box as the desk unit above, for a **Raspberry Pi 3B or 3B+
+with no screen**. Same height, corners, chamfered foot, drop-in logo lid and slot vents.
+
+![Pi 3 desk unit, front](preview-pi3unit-front.png)
+![Pi 3 desk unit, back](preview-pi3unit-back.png)
+![Lid off, with the board in place](preview-pi3unit-open.png)
+![A Pi Zero unit sitting on top](preview-pi3unit-pair.png)
+
+- **Back:** power, HDMI and audio. **Left side:** Ethernet and the four USB sockets.
+- **Right side:** a 30 mm fan (24 mm screw spacing), blowing along the board. Under it is a slot for
+  getting the microSD card out with tweezers.
+- **Front:** a block of slot vents, the size and position of the Zero unit's screen window.
+- **Stacking:** Pi 3 units nest on each other like the Zero units do. A Zero unit also sits in the
+  recess on top: it is held front to back (about 1.7 mm of play) but can slide sideways.
+- **Fitting the board:** tip it about 30 degrees, back edge down, and lower it in a few millimetres
+  to the right. Lay it flat on the posts, slide it back so the power, HDMI and audio sockets go into
+  their windows, then left so Ethernet and USB do. Four M2.5 self-tapping screws. Fit the fan last
+  (M3 screws from outside) and plug it into pins 4 (red) and 6 (black).
+- **Printing:** `pi3unit-body.stl` upright, no supports. `pi3unit-lid.stl` as exported, top face down.
+- No fan: `openscad -D 'part="body"' -D fan=0 -o pi3unit-body.stl dockie-unit-pi3.scad`
+
+Checked in OpenSCAD: both parts are sound solids, the board with all its sockets clears the box at
+every step of fitting it, and the fan, lid and a second unit clear everything. **Not printed yet.**
+Socket positions come from the official Pi 3B+ drawing.
