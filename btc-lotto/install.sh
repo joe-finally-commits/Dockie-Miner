@@ -296,6 +296,10 @@ systemctl enable btc-lotto-miner btc-lotto-web btc-lotto-display btc-lotto-pico 
 systemctl enable --now btc-lotto-update.timer btc-lotto-update.path btc-lotto-update-check.timer btc-lotto-update-check.path >/dev/null 2>&1 || true
 systemctl restart btc-lotto-web btc-lotto-miner btc-lotto-display btc-lotto-pico
 sleep 3
+# the web page makes the PIN the first time it starts, which can take a while on a small Pi
+PIN=/var/lib/btc-lotto-web/pin
+for _ in $(seq "${BTC_LOTTO_PIN_WAIT:-40}"); do [ -s "$PIN" ] && break; sleep 1; done
+if [ "$SCREEN" = yes ]; then NOPIN='see the screen'; else NOPIN="not ready yet - in a minute, run:  sudo cat $PIN"; fi
 echo
 if [ "$SCREEN" = yes ]; then
   echo "Done! In about a minute the screen shows the settings address and PIN:"
@@ -305,7 +309,7 @@ else
 fi
 echo "    http://$(hostname).local     (or http://$(hostname -I | awk '{print $1}'))"
 echo "    All your Dockies, whichever is switched on:  http://btc-lotto.local"
-echo "    PIN: $(cat /var/lib/btc-lotto-web/pin 2>/dev/null || echo 'see the screen')"
+echo "    PIN: $(cat "$PIN" 2>/dev/null || echo "$NOPIN")"
 echo "Logs:  journalctl -u btc-lotto-miner -f     (Ctrl+C to stop)"
 echo "Everything starts by itself after a power cut or reboot - no need to log in again."
 [ "$SCREEN" = yes ] && echo "If the screen stays blank, run:  sudo reboot"

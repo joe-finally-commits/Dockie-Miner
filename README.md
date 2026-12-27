@@ -19,6 +19,9 @@ cd dockie-miner/btc-lotto && sudo bash install.sh
 ```
 Then open `http://<hostname>.local` on your phone and type the PIN shown on the screen.
 
+**Raspberry Pi 3, no screen?** Use the one-paste
+[quick build](btc-lotto/SETUP-GUIDE.md#quick-build-a-raspberry-pi-3-with-no-screen).
+
 ## Updates
 Installed miners check this repository every night and update themselves: download the exact
 commit, check it, install, health-check, and roll back if anything fails. Your settings, PIN and

@@ -149,6 +149,26 @@ sudo reboot
 After that its own page is **http://btc-lotto-zero.local**, and http://btc-lotto.local becomes
 the shared "pick one" page. Nothing else changes: settings, PIN, stats and wins all stay.
 
+## Quick build: a Raspberry Pi 3 with no screen
+No soldering, no screen, no questions during the install. The web page is the display.
+
+**Parts:** Raspberry Pi 3B or 3B+, a microSD card (8 GB+), a proper 5.1 V 2.5 A micro-USB supply (not
+a USB hub: a weak supply halves the speed), and optionally a 30 mm 5 V fan. **Case:**
+`case/pi3unit-body.stl` and `case/pi3unit-lid.stl` ([how to print and fit it](../case/README.md)).
+
+1. In **Raspberry Pi Imager** choose Raspberry Pi 3, then **Raspberry Pi OS (other) -> Raspberry Pi OS
+   Lite (64-bit)**, then your card. In its settings give it a hostname of its own (such as
+   **btc-lotto-loft**, not plain btc-lotto), a username and password, your Wi-Fi (country GB), and turn
+   on **SSH** with a password. Write the card.
+2. Put the card in the Pi, plug it in, wait about 3 minutes, then from your computer run
+   `ssh YOURUSER@btc-lotto-loft.local`
+3. Paste this one line. It takes about 10 minutes and ends by showing the web address and a **PIN**:
+   ```
+   sudo apt-get update && sudo apt-get install -y git && git clone https://github.com/joe-finally-commits/Dockie-Miner ~/dockie && cd ~/dockie/btc-lotto && sudo BTC_LOTTO_SCREEN=no bash install.sh < /dev/null
+   ```
+4. Open that address on your phone, type the PIN, and fill in your Bitcoin **receiving** address and a
+   name. It starts mining within a minute. Lost the PIN? `sudo cat /var/lib/btc-lotto-web/pin`
+
 ## Running without the screen
 Answer **n** to "Have you got the e-paper screen fitted?" during the install, or pick
 **Settings → Screen → "No screen - this web page only"** on a Dockie you already have.
