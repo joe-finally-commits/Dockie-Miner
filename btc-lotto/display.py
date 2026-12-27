@@ -4,7 +4,8 @@
 One home screen (face, speed, best, shares) that updates itself
 every few seconds with quick partial refreshes, plus an occasional peek at the odds, the
 Bitcoin network and the log book. The setup screen (web address + PIN) only shows until a
-Bitcoin address has been saved.
+Bitcoin address has been saved; after that the PIN comes up for a couple of minutes whenever
+someone opens this Dockie's login page, and goes as soon as they're in.
 Without the screen (or with --png FILE) it saves pictures instead, for testing."""
 import configparser, json, os, signal, socket, sys, threading, time, urllib.request
 from PIL import Image, ImageDraw, ImageFont
@@ -20,7 +21,10 @@ BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 
 CONF = os.environ.get("BTC_LOTTO_CONF", "/etc/btc-lotto/btc-lotto.ini")
-PIN_FILE = "/var/lib/btc-lotto-web/pin"
+WEB_DIR = os.environ.get("BTC_LOTTO_WEB_DIR", "/var/lib/btc-lotto-web")
+PIN_FILE = os.path.join(WEB_DIR, "pin")
+PIN_WANTED = os.path.join(WEB_DIR, "pin-wanted")     # the web page touches this when someone needs the PIN
+PIN_SHOW = 120              # seconds the PIN stays up
 try:
     VERSION = open(os.path.join(HERE, "VERSION")).read().strip()[:8]
 except OSError:
@@ -309,6 +313,37 @@ def read_pin():
         return None
 
 
+def pin_wanted():
+    """Has someone opened the login page in the last couple of minutes (and not got in yet)?"""
+    try:
+        return abs(time.time() - os.path.getmtime(PIN_WANTED)) < PIN_SHOW
+    except OSError:
+        return False
+
+
+def pin_screen(name):
+    """Someone is at the login page: the PIN, as big as it will go."""
+    img, d = blank()
+    d.rectangle([0, 0, W, 15], fill=0)
+    d.text((4, 0), f"LOG IN TO {name.upper()}", font=F["mb"], fill=255)
+    pin = read_pin() or "------"
+    half = (len(pin) + 1) // 2
+    parts, gap = (pin[:half], pin[half:]), 12       # in two halves: easier to read and type
+    size = 54
+    while size > 20 and sum(d.textlength(p, font=font(size, True)) for p in parts) + gap > W - 12:
+        size -= 1
+    big = font(size, True)
+    x = (W - sum(d.textlength(p, font=big) for p in parts) - gap) / 2
+    for p in parts:
+        d.text((x, 57), p, font=big, fill=0, anchor="lm")
+        x += d.textlength(p, font=big) + gap
+    t = "Type this PIN on the login page"
+    d.text(((W - d.textlength(t, font=F["m"])) / 2, 87), t, font=F["m"], fill=0)
+    d.line([0, H - 15, W, H - 15], fill=0)
+    d.text((3, H - 13), "Not you? Ignore it - it goes away by itself", font=F["s"], fill=0)
+    return img
+
+
 def setup_screen(name):
     """First run only: where the settings page is, and the PIN to unlock it."""
     img, d = blank()
@@ -403,7 +438,7 @@ def main():
     if "--png" in sys.argv:                       # test mode: render every screen from a stats file
         st = json.load(open(sys.argv[sys.argv.index("--png") + 1]))
         pics = [home_screen(st, t, "Dockie") for t in (0, 1, 24)] + extra_screens(st, Net().data, "Dockie") \
-            + [setup_screen("Dockie"), block_screen(0)]
+            + [setup_screen("Dockie"), block_screen(0), pin_screen("Dockie")]
         for i, img in enumerate(pics):
             img.save(f"screen{i + 1}.png")
         return
@@ -446,8 +481,11 @@ def main():
                     pass
             continue
         wait = REFRESH
+        asked = pin_wanted()
         if not c["address"]:
-            pic = setup_screen(c["name"])         # first run only
+            pic = setup_screen(c["name"])         # first run only (it has the PIN on it already)
+        elif asked:                               # before anything else, even a win: they need it to get in
+            pic = pin_screen(c["name"])
         else:
             st = read_stats(c["stats"])
             # a win stays on screen - through restarts and updates - until the owner presses
@@ -476,6 +514,8 @@ def main():
             if not running[0]:
                 break
             time.sleep(0.5)
+            if pin_wanted() != asked:             # someone needs the PIN, or has finished with it
+                break
             try:
                 if os.path.getmtime(CONF) != conf_mt:
                     break

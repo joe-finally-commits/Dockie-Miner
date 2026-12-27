@@ -10,7 +10,8 @@ finds a block, the reward (3.125 BTC + fees) goes to your address. The odds are 
 * `display.py` — live e-ink home screen (face, hashrate, best, shares, saying),
   partial refresh every 5 s (only when something changed), full refresh every 10 min against
   ghosting. Optional peeks at today's odds, the Bitcoin network and the log book (off/5/15/30/60
-  min). The setup screen (web address + PIN) only shows until a Bitcoin address is saved.
+  min). The setup screen (web address + PIN) only shows until a Bitcoin address is saved. After that,
+  opening a Dockie's login page puts its PIN on its own screen for two minutes, or until you're in.
 * `moods.py` — the faces, moods and sayings, shared by the screen and the web page.
 * `web.py` — status dashboard (live face, stats, odds, log book, rotate button; refreshes itself)
   and a settings page. Home-network only, PIN login with lockout, CSRF tokens, strict input
@@ -163,7 +164,8 @@ Dockie runs perfectly well without the e-paper HAT - the web page becomes the di
 
 * **New install:** the installer asks "Have you got the e-paper screen fitted?". Answer **n**.
   It then skips SPI and the Waveshare driver, and prints the PIN at the end (write it down -
-  there's no screen to show it; it's also in `/var/lib/btc-lotto-web/pin`).
+  there's no screen to show it; it's also in `/var/lib/btc-lotto-web/pin`). With a Pico herd display
+  plugged in, the PIN comes up on that when you open the login page.
   Unattended: `BTC_LOTTO_SCREEN=no sudo -E bash install.sh`.
 * **Already installed:** **Settings → Screen → "No screen - this web page only"**. Takes effect
   within seconds, no reboot.

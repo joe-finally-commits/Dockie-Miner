@@ -206,6 +206,11 @@ def important(st, h, name):
     return (len(rows), tuple(sorted(str(r.get("name")) for r in rows)), any(r.get("won") for r in rows))
 
 
+def pin_here(c):
+    """Should the PIN be on the Pico right now? Only if this Dockie has no screen of its own."""
+    return c["model"] == "none" and bool(c["address"]) and D.pin_wanted()
+
+
 STATE = "/run/btc-lotto-pico/pico.json"     # read by the web page: which Dockie has a Pico on it
 
 
@@ -228,7 +233,7 @@ def note(n, hello="", shown=0.0):
 def run():
     running = [True]
     signal.signal(signal.SIGTERM, lambda *_: running.__setitem__(0, False))
-    picos = {}                                       # path -> [Pico, last sent at, last "important"]
+    picos = {}                       # path -> [Pico, last sent at, last "important", was it the PIN]
     not_ours = {}                                    # path -> when it last failed the hello
     while running[0]:
         for p in candidates():
@@ -239,27 +244,31 @@ def run():
                 hi = pc.hello()
                 if hi:
                     pc.said = hi
-                    picos[p] = [pc, 0.0, None]
+                    picos[p] = [pc, 0.0, None, False]
                     print(f"herd display found on {p}", flush=True)
                 else:
                     pc.close()
                     not_ours[p] = time.time()
             except OSError:
                 not_ours[p] = time.time()
+        pin = False
         if picos:
             c = D.read_config()
+            # no screen of its own: this is where the PIN goes when someone opens the login page
+            pin = pin_here(c)
             st, h = D.read_stats(c["stats"]), D.read_herd()
             imp = important(st, h, c["name"])
             raw = None
             for p, slot in list(picos.items()):
-                pc, last, was = slot
-                due = time.time() - last >= EVERY or (imp != was and time.time() - last >= SOON)
+                pc, last, was, had_pin = slot
+                due = pin != had_pin or time.time() - last >= EVERY \
+                    or (imp != was and time.time() - last >= SOON)
                 if not due:
                     continue
                 try:
-                    raw = raw or frame(desk_screen(st, h, c["name"]))
+                    raw = raw or frame(D.pin_screen(c["name"]) if pin else desk_screen(st, h, c["name"]))
                     if pc.show(raw):
-                        slot[1], slot[2] = time.time(), imp
+                        slot[1:] = [time.time(), imp, pin]
                     else:
                         hi = pc.hello()                  # maybe it was turned round or switched V3/V4
                         if not hi:
@@ -272,9 +281,15 @@ def run():
         first = next(iter(picos.values()), None)
         note(len(picos), getattr(first[0], "said", "") if first else "", first[1] if first else 0)
         for _ in range(10):
-            if running[0]:
-                time.sleep(1)
-    for pc, _, _ in picos.values():
+            if not running[0] or (picos and pin_here(c) != pin):
+                break
+            time.sleep(1)
+    for pc, _, _, had_pin in picos.values():
+        if had_pin:                                  # e-paper keeps its picture: don't leave the PIN on it
+            try:
+                pc.show(frame(desk_screen(D.read_stats(c["stats"]), D.read_herd(), c["name"])))
+            except OSError:
+                pass
         pc.close()
 
 

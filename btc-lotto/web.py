@@ -6,7 +6,9 @@ Safety design:
   * Only answers to its own names (blocks DNS-rebinding tricks from websites you visit), plus the
     shared address all Dockies take turns answering at, which only ever shows the "pick your
     Dockie" page: no login, no forms, nothing that changes anything.
-  * Login with the PIN shown on the e-ink screen; 5 wrong tries = 10 minute lock.
+  * Login with the PIN; 5 wrong tries = 10 minute lock. Opening the login page in a browser puts the
+    PIN on that Dockie's own screen for two minutes: you have to be in the room to read it. The PIN
+    itself is never sent to any page.
   * Session cookie is random, HttpOnly, SameSite=Strict; every form carries a CSRF token.
   * Every setting is checked against a strict whitelist before it is saved; nothing is ever
     run as a command. Saving writes the config file atomically; the miner restarts itself.
@@ -105,6 +107,29 @@ def set_pin(p):
         f.write(p)
     os.chmod(tmp, 0o644)          # the display (on this device) shows it on the screen
     os.replace(tmp, pin_path())
+
+
+def pin_wanted_path():
+    return os.path.join(WEB_DIR, "pin-wanted")
+
+
+def pin_place():
+    """Where this Dockie can show its PIN: its own screen, a Pico plugged into it, or nowhere."""
+    if load_cfg().get("display", "model", fallback="epd2in13_V4") != "none":
+        return "screen"
+    return "pico" if pico_on() else ""
+
+
+def show_pin(on=True):
+    """Ask the screen to put the PIN up (it takes it down by itself after two minutes)."""
+    try:
+        if on:
+            with open(pin_wanted_path(), "w") as f:
+                f.write(str(int(time.time())))
+        else:
+            os.unlink(pin_wanted_path())
+    except OSError:
+        pass
 
 
 def load_cfg():
@@ -737,10 +762,18 @@ def ticker():
     return f'<div class="ticker" aria-hidden="true"><span>{s}&nbsp;&nbsp;·&nbsp;&nbsp;{s}&nbsp;&nbsp;·&nbsp;&nbsp;</span></div>'
 
 
-def login_page(msg="", nxt=""):
+def login_page(msg="", nxt="", where=""):
+    """where: the PIN has just been put on this Dockie's "screen" or its "pico" (see show_pin)."""
     c = load_cfg()
     name = c.get("display", "name", fallback="Dockie")
     n = html.escape(name)
+    cmd = "<code>sudo cat /var/lib/btc-lotto-web/pin</code>"
+    if where:
+        spot = f"{n}'s screen" if where == "screen" else f"the little Pico screen plugged into {n}"
+        hint = (f"<b>Look at {spot}.</b> The PIN comes up in a few seconds and stays for two minutes. "
+                f"Gone again? Reload this page.</p><p class=\"hint\">Can't see the screen? On the Pi run: {cmd}")
+    else:
+        hint = f"It was shown when {n} was first set up. Forgotten it? On the Pi run: {cmd}"
     body = f"""<div class="login">{top(name, None)}
 <div class="device"><div class="eink"><div class="row1"><span>{n}&gt;</span><span>locked</span></div>
 <div class="mid"><div class="face blink"><div class="glance">{svg_eyes("happy")}</div></div><div class="right"><div class="rate">Hello!</div>
@@ -749,8 +782,7 @@ def login_page(msg="", nxt=""):
 {f'<div class="err">{html.escape(msg)}</div>' if msg else ''}
 <form method="post" action="/login">{'<input type="hidden" name="next" value="update-all">' if nxt == "update-all" else ""}<label for="pin">PIN</label>
 <input id="pin" name="pin" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="8" autofocus required>
-<p class="hint">It was on {n}'s screen when you first set it up. Forgotten it? On the Pi run:
-<code>sudo cat /var/lib/btc-lotto-web/pin</code></p>
+<p class="hint">{hint}</p>
 <label class="check"><input type="checkbox" name="remember" value="yes" checked>Remember me on this device</label>
 <p class="hint">Stays logged in for a year, even when {n} restarts or updates. Untick it on a shared computer.</p>
 <button>Unlock</button></form></div></div>"""
@@ -1898,6 +1930,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         save_sessions()
         return None, None
 
+    def offer_pin(self):
+        """Someone is looking at the login page: put the PIN on this Dockie's screen. Only for a real
+        browser showing the page to a person, so a home monitoring tool that checks the page every
+        minute, a browser loading it ahead of time, or some website using this address as a picture,
+        doesn't leave the PIN on show."""
+        h = self.headers
+        early = h.get("Sec-Purpose", "") + h.get("Purpose", "") + h.get("X-Moz", "")
+        if self.command == "HEAD" or not h.get("User-Agent", "").startswith("Mozilla/") \
+                or "text/html" not in h.get("Accept", "") or "pre" in early.lower():
+            return ""
+        with lock:
+            if fails["until"] > time.time():      # locked out: the PIN wouldn't work yet anyway
+                return ""
+        where = pin_place()
+        if where:
+            show_pin()
+        return where
+
     def form(self):
         try:
             n = int(self.headers.get("Content-Length", "0"))
@@ -1931,7 +1981,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         tok, s = self.session()
         path, _, q = self.path.partition("?")
         if not s:
-            return self.send(200, login_page(nxt="update-all" if path == "/update-all" else ""))
+            return self.send(200, login_page(nxt="update-all" if path == "/update-all" else "",
+                                             where=self.offer_pin()))
         if path == "/help":
             return self.send(200, guide_page(s["csrf"]))
         if path == "/update-all":
@@ -1972,6 +2023,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     life = REMEMBER_DAYS * 86400 if remember else SESSION_HOURS * 3600
                     sessions[skey(tok)] = {"exp": now + life, "csrf": csrf, "keep": remember}
                     save_sessions()
+                show_pin(False)                  # they're in: take it off the screen
                 ask_for_update_check(force=True)
                 return self.send(303, "", {"Location": "/update-all" if (f.get("next") or [""])[0] == "update-all" else "/",
                     "Set-Cookie": f"lotto={tok}; HttpOnly; SameSite=Strict; Path=/" + (f"; Max-Age={life}" if remember else "")})
@@ -1980,7 +2032,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if fails["n"] >= 5:
                     fails.update(n=0, until=now + 600)
             time.sleep(1)
-            return self.send(401, login_page("That PIN isn't right."))
+            return self.send(401, login_page("That PIN isn't right.", where=self.offer_pin()))
         tok, s = self.session()
         if not s:
             return self.send(303, "", {"Location": "/"})

@@ -95,8 +95,9 @@ If the picture is upside down once it's in the case, tick **Turn the picture ups
 6. Put the roof back on (its rim drops inside the walls and keeps the pins in). Plug in the power.
 
 ## 8. Everyday
-* Status and settings: **http://btc-lotto.local** on your phone, then tap your Dockie. The PIN shows on the screen only until
-  your Bitcoin address is saved. Forgotten it? On the Pi: `sudo cat /var/lib/btc-lotto-web/pin`
+* Status and settings: **http://btc-lotto.local** on your phone, then tap your Dockie. When you open its
+  login page, the PIN comes up on that Dockie's own screen for two minutes. No screen? On the Pi:
+  `sudo cat /var/lib/btc-lotto-web/pin`
 * The home screen (face, speed, best, shares) updates itself every
   5 seconds. Every 15 minutes it peeks at today's odds, the Bitcoin network and the log book for a few
   seconds each - change how often (or turn it off) on the Settings page.
@@ -174,4 +175,4 @@ Answer **n** to "Have you got the e-paper screen fitted?" during the install, or
 **Settings → Screen → "No screen - this web page only"** on a Dockie you already have.
 Everything else works the same; the web page is the display. Write the PIN down at the end of
 the install, because there's no screen to show it (`sudo cat /var/lib/btc-lotto-web/pin` if you
-lose it).
+lose it). If a Pico herd display is plugged into it, the PIN comes up there when you open the login page.
