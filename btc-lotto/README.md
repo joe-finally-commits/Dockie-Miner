@@ -35,8 +35,9 @@ Test without a Pi: `python3 tests/test_miner.py` (fake pool), `tests/test_web.py
 checks on the settings page), `tests/test_flow.py` (page save -> miner restarts), and
 `python3 display.py --png stats.json` (draws the screens to PNG files).
 
-Speed: about 0.24 MH/s on a Pi Zero 2 W in pure Python; **Faster guessing** (a switch in Settings) does the
-same sums in compiled code (`fasthash.c`, built on the Pi) for several times more. That's still a tiny number
+Speed: about 3 MH/s on a Pi Zero 2 W or a Pi 3, with the guessing done in compiled code (`fasthash.c`, built on
+the Pi by the installer). Without it (**Faster guessing** switched off in Settings, or no compiler to build it
+with) it's plain Python and about 0.24 MH/s. That's still a tiny number
 against the ~1 ZH/s network, so the novelty stays the same.
 
 ## More than one Dockie

@@ -284,7 +284,7 @@ class Miner:
         self.job = None
         self.job_at = self.connected_at = self.main_at = 0.0     # steady clock, not the time of day
         self.main_back = False
-        self.want_fast = m.get("engine", "python").strip().lower() == "fast"
+        self.want_fast = m.get("engine", "fast").strip().lower() != "python"      # on unless switched off
         self.engine, self.gain = "python", 1.0
         self.en1, self.en2_size = "", 4
         self.en2_counter = 0

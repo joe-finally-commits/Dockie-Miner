@@ -62,7 +62,7 @@ install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$HERE/herd.py" "$APP/"
 install -m 755 "$HERE/updater.py" "$APP/"
 install -m 644 "$HERE/VERSION" "$APP/"
 
-# "Faster guessing" (a switch on the settings page) needs one small file built for this Pi. It's a
+# "Faster guessing" (on unless it's switched off on the settings page) needs one small file built for this Pi. It's a
 # nice-to-have: if it can't be built, Dockie simply guesses the normal way and nothing else changes
 echo "==> Building the fast guesser"
 build_fast() {

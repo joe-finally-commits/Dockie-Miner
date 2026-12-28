@@ -78,7 +78,7 @@ try:
 
     good = {"csrf": csrf, "name": "Dockie", "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
             "pool1": "public-pool.io:21496", "pool2": "solo.ckpool.org:3333", "worker": "lotto", "threads": "2",
-            "temp_limit": "70", "model": "epd2in13_V4", "extra": "15", "new_pin": "", "auto_update": "yes"}
+            "temp_limit": "70", "model": "epd2in13_V4", "extra": "15", "new_pin": "", "auto_update": "yes", "fast": "yes"}
     r, _ = req("POST", "/save", dict(good, csrf="forged"), cookie=cookie)
     check(r.status == 403 and open(conf).read() == before, "forged form (bad CSRF token) refused")
     r, _ = req("POST", "/save", dict(good, csrf=""), cookie=cookie)
@@ -141,12 +141,18 @@ try:
     check(r.status == 403 and c["display"]["rotate"] == "no", "rotate needs a valid CSRF token")
     r, b = req("GET", "/?rotated=1", cookie=cookie)
     check("Flipped!" in b and "Rotate the screen" in b, "page shows the rotate button and confirmation")
-    req("POST", "/save", dict(good, fast="yes"), cookie=cookie)
-    c = configparser.ConfigParser(); c.read(conf)
-    check(c["miner"].get("engine") == "fast", "faster guessing can be switched on")
+    def engine():
+        c = configparser.ConfigParser(); c.read(conf)
+        return c["miner"].get("engine")
+    check(engine() is None, "saving other settings leaves faster guessing as it was: on")
+    req("POST", "/save", dict(good, fast=""), cookie=cookie)
+    check(engine() == "python", "faster guessing can be switched off")
     req("POST", "/save", good, cookie=cookie)
-    c = configparser.ConfigParser(); c.read(conf)
-    check("engine" not in c["miner"], "...and off again")
+    check(engine() is None, "...and on again")
+    t = open(conf).read(); open(conf, "w").write(t.replace("[miner]", "[miner]\nengine = fast", 1))
+    req("POST", "/save", good, cookie=cookie)
+    check(engine() == "fast", "one that was switched on in v2.16 isn't disturbed (that would restart its miner)")
+    open(conf, "w").write(t)
     r, _ = req("POST", "/save", dict(good, new_pin="24681357"), cookie=cookie)
     check(open(os.path.join(d, "web", "pin")).read() == "24681357", "PIN can be changed")
     r, _ = req("POST", "/login", {"pin": PIN})
@@ -263,10 +269,11 @@ now = time.time()
 web.read_stats = lambda c: {"connected": True, "time": now, "hashrate": 1.2e6, "lifetime_hashes": 3.2e11, "temp": 60,
                             "history": [[now - 3600 * i, 1.2e6 + i * 1000, 55 + i % 5] for i in range(24, 0, -1)]}
 # running with no screen at all
-# faster guessing: a switch, off to begin with
+# faster guessing: on unless it's switched off
 _rs = web.read_stats
-check('name="fast"' in web.settings_page("x") and 'name="fast" value="yes" checked' not in web.settings_page("x")
-      and "try it on one Dockie first" in web.settings_page("x"), "'Faster guessing' is a switch in settings, off to begin with")
+check('name="fast" value="yes" checked' in web.settings_page("x"), "'Faster guessing' is a switch in settings, on to begin with")
+cfg_ = web.load_cfg(); cfg_["miner"]["engine"] = "python"; web.save_cfg(cfg_)
+check('name="fast" value="yes" checked' not in web.settings_page("x") and "Switched off" in web.fast_note(web.load_cfg()), "...and it says so when it's off")
 _f = {"name": ["D"], "worker": ["w"], "threads": ["1"], "temp_limit": ["70"], "model": ["none"], "extra": ["15"], "pool1": ["a.com:1"]}
 check(web.validate(dict(_f, fast=["yes"]))[0]["fast"] is True and web.validate(_f)[0]["fast"] is False
       and web.validate(dict(_f, fast=["fast\npools = evil:1"]))[0]["fast"] is False, "...which can only be on or off")

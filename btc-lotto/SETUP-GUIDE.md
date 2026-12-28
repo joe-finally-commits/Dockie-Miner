@@ -98,8 +98,8 @@ If the picture is upside down once it's in the case, tick **Turn the picture ups
 * Status and settings: **http://btc-lotto.local** on your phone, then tap your Dockie. When you open its
   login page, the PIN comes up on that Dockie's own screen for two minutes. No screen? On the Pi:
   `sudo cat /var/lib/btc-lotto-web/pin`
-* Want more guesses? **Settings → Mining → Faster guessing** does the same sums several times quicker.
-  The same page tells you how much faster it is on your Pi. Switch it off again any time.
+* **Settings → Mining → Faster guessing** is on from the start, and tells you how much faster it is on your
+  Pi. Switch it off if you'd like it to run a little cooler.
 * The home screen (face, speed, best, shares) updates itself every
   5 seconds. Every 15 minutes it peeks at today's odds, the Bitcoin network and the log book for a few
   seconds each - change how often (or turn it off) on the Settings page.

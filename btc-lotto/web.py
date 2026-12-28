@@ -1786,11 +1786,16 @@ def guide_page(csrf):
     return page(f"{name} - guide", body)
 
 
+def fast_on(c):
+    """Faster guessing is on unless it has been switched off."""
+    return c.get("miner", "engine", fallback="fast").strip().lower() != "python"
+
+
 def fast_note(c):
     """How "Faster guessing" is getting on, in plain words (the miner notes it in its stats)."""
-    if c.get("miner", "engine", fallback="python").strip().lower() != "fast":
-        return ("Same guesses, many more of them each second. New, so try it on one Dockie first. It checks its own "
-                "sums before it starts, and carries on the normal way if anything is wrong.")
+    if not fast_on(c):
+        return ("Switched off, so it's guessing the slow way. Switch it on for the same guesses, many more of them each "
+                "second: about 11 times more on a Pi Zero 2 W. It checks its own sums before it starts.")
     st = read_stats(c) or {}
     if st.get("stale") or st.get("engine_wanted") != "fast":
         return "Switched on. It starts within about half a minute."
@@ -1808,7 +1813,7 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
     v = form or {
         "name": dsp.get("name", "Dockie"), "address": m.get("address", ""), "pool1": pools[0] if pools else "",
         "pool2": pools[1] if len(pools) > 1 else "", "worker": m.get("worker", "lotto"), "threads": m.get("threads", "4"),
-        "temp_limit": m.get("temp_limit", "75"), "fast": "yes" if m.get("engine", "python").strip().lower() == "fast" else "no",
+        "temp_limit": m.get("temp_limit", "75"), "fast": "yes" if fast_on(c) else "no",
         "model": dsp.get("model", "epd2in13_V4"),
         "rotate": dsp.get("rotate", "no"), "extra": dsp.get("extra_screens", "15"),
         "auto_update": c.get("update", "auto", fallback="yes"),
@@ -2099,9 +2104,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             c = load_cfg()
             c["miner"].update(address=clean["address"], pools=clean["pools"], worker=clean["worker"],
                               threads=clean["threads"], temp_limit=clean["temp_limit"])
-            if clean["fast"]:
-                c["miner"]["engine"] = "fast"
-            else:
+            if not clean["fast"]:
+                c["miner"]["engine"] = "python"
+            elif not fast_on(c):
                 c.remove_option("miner", "engine")
             c["display"].update(name=clean["name"], model=clean["model"], rotate=clean["rotate"],
                                 extra_screens=clean["extra"])
