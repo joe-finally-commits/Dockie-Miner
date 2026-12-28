@@ -12,6 +12,8 @@ finds a block, the reward (3.125 BTC + fees) goes to your address. The odds are 
   ghosting. Optional peeks at today's odds, the Bitcoin network and the log book (off/5/15/30/60
   min). The setup screen (web address + PIN) only shows until a Bitcoin address is saved. After that,
   opening a Dockie's login page puts its PIN on its own screen for two minutes, or until you're in.
+* `fasthash.c` — the guessing loop in C, one nonce at a time or four side by side. `miner.py` checks it
+  against Python and times it before using it, and works out every find again itself.
 * `moods.py` — the faces, moods and sayings, shared by the screen and the web page.
 * `web.py` — status dashboard (live face, stats, odds, log book, rotate button; refreshes itself)
   and a settings page. Home-network only, PIN login with lockout, CSRF tokens, strict input
@@ -33,8 +35,9 @@ Test without a Pi: `python3 tests/test_miner.py` (fake pool), `tests/test_web.py
 checks on the settings page), `tests/test_flow.py` (page save -> miner restarts), and
 `python3 display.py --png stats.json` (draws the screens to PNG files).
 
-Speed: pure Python, roughly 0.2–0.5 MH/s on a Pi Zero 2 W. That changes the odds by a factor
-or two against the ~1 ZH/s network, so the novelty stays the same.
+Speed: about 0.24 MH/s on a Pi Zero 2 W in pure Python; **Faster guessing** (a switch in Settings) does the
+same sums in compiled code (`fasthash.c`, built on the Pi) for several times more. That's still a tiny number
+against the ~1 ZH/s network, so the novelty stays the same.
 
 ## More than one Dockie
 Set up a second Pi exactly the same way and give it the **same Bitcoin address**. They find each

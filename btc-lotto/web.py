@@ -306,6 +306,7 @@ def validate(form):
         out["temp_limit"] = str(tl)
     except (ValueError, AssertionError):
         e.append("Temperature limit must be 55-85 °C.")
+    out["fast"] = f.get("fast") == "yes"
     m = f.get("model", "")
     if m not in MODELS:
         e.append("Pick a screen model from the list.")
@@ -1785,6 +1786,20 @@ def guide_page(csrf):
     return page(f"{name} - guide", body)
 
 
+def fast_note(c):
+    """How "Faster guessing" is getting on, in plain words (the miner notes it in its stats)."""
+    if c.get("miner", "engine", fallback="python").strip().lower() != "fast":
+        return ("Same guesses, many more of them each second. New, so try it on one Dockie first. It checks its own "
+                "sums before it starts, and carries on the normal way if anything is wrong.")
+    st = read_stats(c) or {}
+    if st.get("stale") or st.get("engine_wanted") != "fast":
+        return "Switched on. It starts within about half a minute."
+    if st.get("engine") == "fast":
+        return (f"<b>On and working:</b> about {_n(st.get('engine_gain')):.1f} times faster than the normal way on this Pi. "
+                "It may run a little warmer, and still eases off by itself if it gets too hot.")
+    return "Switched on, but it can't run on this Pi, so it's guessing the normal way. Nothing is lost."
+
+
 def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checking=False, alert=""):
     c = load_cfg()
     ustate, uinfo = update_state()
@@ -1793,7 +1808,8 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
     v = form or {
         "name": dsp.get("name", "Dockie"), "address": m.get("address", ""), "pool1": pools[0] if pools else "",
         "pool2": pools[1] if len(pools) > 1 else "", "worker": m.get("worker", "lotto"), "threads": m.get("threads", "4"),
-        "temp_limit": m.get("temp_limit", "75"), "model": dsp.get("model", "epd2in13_V4"),
+        "temp_limit": m.get("temp_limit", "75"), "fast": "yes" if m.get("engine", "python").strip().lower() == "fast" else "no",
+        "model": dsp.get("model", "epd2in13_V4"),
         "rotate": dsp.get("rotate", "no"), "extra": dsp.get("extra_screens", "15"),
         "auto_update": c.get("update", "auto", fallback="yes"),
         "herd": c.get("herd", "enabled", fallback="yes"),
@@ -1830,6 +1846,8 @@ def settings_page(csrf, errors=(), saved=False, form=None, rotated=False, checki
 <div class="card"><h2>Mining</h2>
 <div class="row"><div><label for="threads">CPU cores</label><select id="threads" name="threads">{copts}</select></div>
 <div><label for="temp_limit">Ease off at (°C)</label><input id="temp_limit" name="temp_limit" type="number" inputmode="numeric" min="55" max="85" value="{e('temp_limit')}"></div></div>
+<label class="check"><input type="checkbox" name="fast" value="yes"{" checked" if v.get("fast") == "yes" else ""}>Faster guessing</label>
+<p class="hint">{fast_note(c)}</p>
 <details style="margin-top:14px"><summary>Pools (advanced)</summary>
 <label for="pool1">Solo pool</label><input id="pool1" name="pool1" value="{e('pool1')}" maxlength="120" autocapitalize="off" spellcheck="false">
 <label for="pool2">Backup pool (optional)</label><input id="pool2" name="pool2" value="{e('pool2')}" maxlength="120" autocapitalize="off" spellcheck="false">
@@ -2081,6 +2099,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             c = load_cfg()
             c["miner"].update(address=clean["address"], pools=clean["pools"], worker=clean["worker"],
                               threads=clean["threads"], temp_limit=clean["temp_limit"])
+            if clean["fast"]:
+                c["miner"]["engine"] = "fast"
+            else:
+                c.remove_option("miner", "engine")
             c["display"].update(name=clean["name"], model=clean["model"], rotate=clean["rotate"],
                                 extra_screens=clean["extra"])
             c.remove_option("display", "seconds_per_screen")

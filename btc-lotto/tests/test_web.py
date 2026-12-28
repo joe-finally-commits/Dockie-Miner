@@ -141,6 +141,12 @@ try:
     check(r.status == 403 and c["display"]["rotate"] == "no", "rotate needs a valid CSRF token")
     r, b = req("GET", "/?rotated=1", cookie=cookie)
     check("Flipped!" in b and "Rotate the screen" in b, "page shows the rotate button and confirmation")
+    req("POST", "/save", dict(good, fast="yes"), cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check(c["miner"].get("engine") == "fast", "faster guessing can be switched on")
+    req("POST", "/save", good, cookie=cookie)
+    c = configparser.ConfigParser(); c.read(conf)
+    check("engine" not in c["miner"], "...and off again")
     r, _ = req("POST", "/save", dict(good, new_pin="24681357"), cookie=cookie)
     check(open(os.path.join(d, "web", "pin")).read() == "24681357", "PIN can be changed")
     r, _ = req("POST", "/login", {"pin": PIN})
@@ -257,6 +263,23 @@ now = time.time()
 web.read_stats = lambda c: {"connected": True, "time": now, "hashrate": 1.2e6, "lifetime_hashes": 3.2e11, "temp": 60,
                             "history": [[now - 3600 * i, 1.2e6 + i * 1000, 55 + i % 5] for i in range(24, 0, -1)]}
 # running with no screen at all
+# faster guessing: a switch, off to begin with
+_rs = web.read_stats
+check('name="fast"' in web.settings_page("x") and 'name="fast" value="yes" checked' not in web.settings_page("x")
+      and "try it on one Dockie first" in web.settings_page("x"), "'Faster guessing' is a switch in settings, off to begin with")
+_f = {"name": ["D"], "worker": ["w"], "threads": ["1"], "temp_limit": ["70"], "model": ["none"], "extra": ["15"], "pool1": ["a.com:1"]}
+check(web.validate(dict(_f, fast=["yes"]))[0]["fast"] is True and web.validate(_f)[0]["fast"] is False
+      and web.validate(dict(_f, fast=["fast\npools = evil:1"]))[0]["fast"] is False, "...which can only be on or off")
+cfg_ = web.load_cfg(); cfg_["miner"]["engine"] = "fast"; web.save_cfg(cfg_)
+for _st, _say in (({"engine": "fast", "engine_wanted": "fast", "engine_gain": 6.24}, "about 6.2 times faster"),
+                  ({"engine": "python", "engine_wanted": "fast", "engine_gain": 1.0}, "guessing the normal way"),
+                  ({"engine": "python", "engine_wanted": "python"}, "within about half a minute"), (None, "within about half a minute"),
+                  ({"engine": "fast", "engine_wanted": "fast", "engine_gain": "<b>x"}, "about 0.0 times")):
+    web.read_stats = lambda c, _st=_st: _st
+    check(_say in web.fast_note(web.load_cfg()) and "<b>x" not in web.fast_note(web.load_cfg()), f"settings says how it's going: {_say}")
+web.read_stats = _rs
+check('name="fast" value="yes" checked' in web.settings_page("x"), "the switch stays on once it's on")
+cfg_ = web.load_cfg(); cfg_.remove_option("miner", "engine"); web.save_cfg(cfg_)
 cfg_ = web.load_cfg(); cfg_["display"]["model"] = "none"; web.save_cfg(cfg_)
 p_ = web.status_page("x")
 check("No screen fitted" in p_ and "Rotate the screen" not in p_, "with no screen, the page says so and drops the rotate button")

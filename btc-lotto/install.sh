@@ -61,6 +61,20 @@ install -m 755 "$HERE/miner.py" "$HERE/display.py" "$HERE/web.py" "$HERE/pico.py
 install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$HERE/herd.py" "$APP/"
 install -m 755 "$HERE/updater.py" "$APP/"
 install -m 644 "$HERE/VERSION" "$APP/"
+
+# "Faster guessing" (a switch on the settings page) needs one small file built for this Pi. It's a
+# nice-to-have: if it can't be built, Dockie simply guesses the normal way and nothing else changes
+echo "==> Building the fast guesser"
+build_fast() {
+  command -v gcc >/dev/null 2>&1 || apt-get install -y -qq gcc >/dev/null 2>&1 || return 1
+  local new="$APP/fasthash.so.new" wide=""
+  # a 32-bit system doesn't use the chip's wide registers unless it's told to
+  if [ "$(dpkg --print-architecture)" = armhf ] && grep -qiE 'neon|asimd' /proc/cpuinfo; then
+    wide="-march=armv7-a -mfpu=neon-vfpv4"
+  fi
+  nice gcc -O3 $wide -ffreestanding -nostdlib -shared -fPIC -o "$new" "$HERE/fasthash.c" 2>/dev/null && chmod 755 "$new" && mv -f "$new" "$APP/fasthash.so"
+}
+build_fast || { rm -f "$APP/fasthash.so" "$APP/fasthash.so.new"; echo "    (couldn't build it - guessing stays at normal speed)"; }
 id btclotto >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin btclotto
 
 # settings live in /etc/btc-lotto/ (the settings page may write there, nothing else)

@@ -5,9 +5,10 @@ Speaks Stratum v1 to a solo pool. Only your *receiving address* is used: no keys
 phrases ever touch this device. Writes live stats to STATS_DIR/stats.json for the display and
 the settings page, and restarts itself (via systemd) when the config file changes.
 """
-import configparser, glob, hashlib, json, logging, multiprocessing as mp, os, signal, socket, struct, sys, time
+import configparser, ctypes, glob, hashlib, json, logging, multiprocessing as mp, os, signal, socket, struct, sys, threading, time
 
 DIFF1 = 0xFFFF * 2 ** 208
+FAST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fasthash.so")    # built by the installer
 log = logging.getLogger("miner")
 
 
@@ -50,13 +51,97 @@ def scan(prefix, start, end):
             yield n, (DIFF1 / v if v else float("inf"))
 
 
-def worker(idx, conn, results, paused):
+def fast_scan(engine, path=None):
+    """scan() again, with the guessing done by compiled code (fasthash.c). It only picks out the
+    likely ones: each is worked out again here, in Python, before anything is done with it."""
+    fn = getattr(ctypes.CDLL(path or FAST), engine)
+    fn.restype = ctypes.c_uint32
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+                   ctypes.POINTER(ctypes.c_uint32), ctypes.c_uint32]
+    room = 8192
+    found = (ctypes.c_uint32 * room)()
+
+    def go(prefix, start, end, mask=0xFFFF):
+        whole = (end - start) & ~3                       # it works in fours; the odd ones are done here
+        for n in found[:fn(prefix, start, whole, mask, found, room)] if whole else []:
+            d = sha256d(prefix + struct.pack("<I", n))
+            v = int.from_bytes(d, "little")
+            if not int.from_bytes(d[28:], "big") & mask:
+                yield n, (DIFF1 / v if v else float("inf"))
+        if start + whole < end:
+            yield from scan(prefix, start + whole, end)
+    return go
+
+
+def check_engine(engine, path=None):
+    """Does the compiled code find exactly what Python finds? Tried on a real block (the very first)
+    and on made-up ones."""
+    go = fast_scan(engine, path)
+    first = bytes.fromhex("01000000" + "00" * 32 + "3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"
+                          "29ab5f49ffff001d")
+    if [n for n, d in go(first, 0x7C2BAC1D - 1001, 0x7C2BAC1D + 1003) if d >= 1] != [0x7C2BAC1D]:
+        return False
+    for k in range(6):
+        head = b"".join(sha256d(bytes([k, j])) for j in range(3))[:76]
+        start = (0, (1 << 32) - 2048, 0x7FFFFC00, 1, 0xFFFF, 0x12345678)[k]
+        want = [n for n in range(start, start + 2048)
+                if not int.from_bytes(sha256d(head + struct.pack("<I", n))[28:], "big") & 0x3F]
+        if [n for n, _ in go(head, start, start + 2048, 0x3F)] != want or not want:
+            return False
+    return True
+
+
+def engine_test(conn, path=None):
+    """Runs on its own, so that if the compiled code can't run on this chip only the test stops.
+    Sends back the quickest way to guess on this Pi, and how many times faster than Python it is."""
+    try:
+        os.nice(10)
+        speeds = {}
+        head = bytes(range(76))
+        for engine in ("python", "scan_one", "scan_four"):
+            if engine != "python" and not check_engine(engine, path):
+                continue
+            go, n, t = (scan if engine == "python" else fast_scan(engine, path)), 4096, 0
+            while t < 0.4:                                # keep doubling until it's long enough to time
+                n *= 2
+                t = time.perf_counter()
+                for _ in go(head, 0, n):
+                    pass
+                t = time.perf_counter() - t
+            speeds[engine] = n / t
+        best = max(speeds, key=speeds.get)
+        conn.send((best, speeds[best] / speeds["python"]))
+    except Exception as e:
+        conn.send(("python", 1.0))
+        print("fast guessing isn't available here:", e, file=sys.stderr, flush=True)
+
+
+def pick_engine(path=None, wait=90):
+    """The quickest way to guess on this Pi that gives the right answers: (name, times faster)."""
+    if not os.path.exists(path or FAST):
+        return "python", 1.0
+    a, b = mp.Pipe()
+    p = mp.Process(target=engine_test, args=(b, path), daemon=True)
+    p.start()
+    b.close()
+    try:
+        got = a.recv() if a.poll(wait) else None
+    except EOFError:                                     # it fell over: not for this chip
+        got = None
+    if p.is_alive():
+        p.kill()
+    p.join(10)
+    return got or ("python", 1.0)
+
+
+def worker(idx, conn, results, paused, engine="python"):
     """One CPU core. Receives work, scans the full nonce space, reports hashes + finds."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
         os.nice(10)
     except OSError:
         pass
+    go = scan if engine == "python" else fast_scan(engine)
     work = None
     batch = 20000
     while True:
@@ -70,12 +155,13 @@ def worker(idx, conn, results, paused):
             continue
         end = min(nonce + batch, 1 << 32)
         t0 = time.time()
-        for n, diff in scan(work["prefix"], nonce, end):
-            results.put(("find", idx, work["gen"], work["job_id"], work["en2"], work["ntime"], n, diff))
+        for n, diff in go(work["prefix"], nonce, end):
+            if diff >= work["floor"]:                    # worth nothing to anyone: don't bother passing it on
+                results.put(("find", idx, work["gen"], work["job_id"], work["en2"], work["ntime"], n, diff))
         results.put(("hashes", idx, end - nonce))
         nonce = end
         dt = time.time() - t0
-        batch = max(2000, min(500000, int(batch * (1.0 / dt if dt > 0 else 2))))  # ~1 s batches
+        batch = max(2000, min(1 << 26, int(batch * (1.0 / dt if dt > 0 else 2))))  # ~1 s batches
         if nonce >= 1 << 32:
             results.put(("exhausted", idx, work["gen"]))
             work = None
@@ -112,6 +198,56 @@ def low_power():
     return False if known else None
 
 
+QUIET = 300                  # no new work for this long: the pool (or the line to it) has probably died
+FIRST_JOB = 60               # a pool that takes this long to give any work isn't working
+MAIN_AGAIN = 1800            # on the backup pool: see if the main one is back this often
+
+
+class PoolQuiet(ConnectionError):
+    """It was working and has gone quiet: try the same pool again first."""
+
+
+class MainPoolBack(ConnectionError):
+    """The main pool is working again: leave the backup one."""
+
+
+KEEPALIVE = (("TCP_KEEPIDLE", 60), ("TCP_KEEPINTVL", 15), ("TCP_KEEPCNT", 4), ("TCP_USER_TIMEOUT", 120000))
+
+
+def keep_checking(sock):
+    """Have the Pi's own network code ask "still there?" when the line is silent, so a connection that
+    was cut without a goodbye (router restarted, Wi-Fi dropped) is noticed in about two minutes."""
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    for opt, v in KEEPALIVE:
+        if hasattr(socket, opt):
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, opt), v)
+            except OSError:
+                pass
+
+
+def pool_works(hostport, user, wait=20):
+    """Is this pool giving out work right now? Asks on a line of its own."""
+    host, port = hostport.rsplit(":", 1)
+    end = time.monotonic() + wait
+    try:
+        with socket.create_connection((host, int(port)), timeout=wait) as s:
+            for i, (method, params) in enumerate((("mining.subscribe", ["btc-lotto/1.0"]), ("mining.authorize", [user, "x"]))):
+                s.sendall((json.dumps({"id": i + 1, "method": method, "params": params}) + "\n").encode())
+            buf = b""
+            while time.monotonic() < end and len(buf) < 1 << 20:
+                s.settimeout(max(0.1, end - time.monotonic()))
+                data = s.recv(65536)
+                if not data:
+                    return False
+                buf += data
+                if any(json.loads(ln).get("method") == "mining.notify" for ln in buf.split(b"\n")[:-1] if ln.strip()):
+                    return True
+    except (OSError, ValueError, AttributeError):
+        pass
+    return False
+
+
 HISTORY_EVERY = 600          # seconds between chart points
 HISTORY_POINTS = 150         # a bit over 24 hours
 
@@ -144,7 +280,12 @@ class Miner:
         self.last_share = None
         self.new_best_at = 0
         self.gen = 0
+        self.oldest = self.line = 0      # finds from work older than this: no use to the pool / from an earlier connection
         self.job = None
+        self.job_at = self.connected_at = self.main_at = 0.0     # steady clock, not the time of day
+        self.main_back = False
+        self.want_fast = m.get("engine", "python").strip().lower() == "fast"
+        self.engine, self.gain = "python", 1.0
         self.en1, self.en2_size = "", 4
         self.en2_counter = 0
         self.sock = None
@@ -222,7 +363,8 @@ class Miner:
             "history": self.history,
             "time": time.time(), "uptime": time.time() - self.started, "hashrate": self.rate,
             "hashes": self.hash_total, "threads": self.threads, "active_threads": self.active,
-            "power": self.power,
+            "power": self.power, "engine": "fast" if self.engine != "python" else "python",
+            "engine_wanted": "fast" if self.want_fast else "python", "engine_gain": round(self.gain, 1),
             "accepted": self.accepted, "rejected": self.rejected, "pool": self.pool,
             "connected": self.connected, "pool_difficulty": self.pool_diff, "network_difficulty": self.net_diff,
             "best_difficulty": self.best["diff"], "best_when": self.best["when"],
@@ -241,10 +383,13 @@ class Miner:
 
     # ---------- workers ----------
     def start_workers(self):
+        if self.want_fast:
+            self.engine, self.gain = pick_engine()
+            log.info("guessing with %s (%.1f times the speed of plain Python)", self.engine, self.gain)
         for i in range(self.threads):
             a, b = mp.Pipe()
             p = mp.Value("b", 0)
-            pr = mp.Process(target=worker, args=(i, b, self.results, p), daemon=True)
+            pr = mp.Process(target=worker, args=(i, b, self.results, p, self.engine), daemon=True)
             pr.start()
             self.pipes.append(a)
             self.paused.append(p)
@@ -256,7 +401,8 @@ class Miner:
         en2 = self.en2_counter.to_bytes(self.en2_size, "little").hex()
         self.en2_counter = (self.en2_counter + 1) % (1 << (8 * self.en2_size))
         self.pipes[i].send({"gen": self.gen, "job_id": self.job["job_id"], "en2": en2,
-                            "ntime": self.job["ntime"], "prefix": header_prefix(self.job, self.en1, en2)})
+                            "ntime": self.job["ntime"], "prefix": header_prefix(self.job, self.en1, en2),
+                            "floor": min(self.pool_diff, self.best_session, self.net_diff or 0.0)})
 
     def give_all(self):
         for i in range(self.threads):
@@ -272,9 +418,14 @@ class Miner:
         host, port = hostport.rsplit(":", 1)
         log.info("connecting to %s", hostport)
         self.sock = socket.create_connection((host, int(port)), timeout=30)
+        keep_checking(self.sock)
         self.sock.settimeout(0.2)
         self.buf = b""
         self.pool = hostport
+        self.job = None
+        self.oldest = self.line = self.gen + 1     # work from the last connection can't be handed in on this one
+        self.connected_at = self.main_at = time.monotonic()
+        self.main_back = False
         sub = self.send("mining.subscribe", ["btc-lotto/1.0"])
         auth = self.send("mining.authorize", [self.user, "x"])
         self.pending = {sub: "subscribe", auth: "authorize"}
@@ -283,12 +434,15 @@ class Miner:
         mid, method = msg.get("id"), msg.get("method")
         if method == "mining.notify":
             p = msg["params"]
+            fresh = not self.job or p[1] != self.job["prevhash"] or bool(p[8])
+            self.job_at = time.monotonic()
             self.job = {"job_id": p[0], "prevhash": p[1], "coinb1": p[2], "coinb2": p[3], "branch": p[4],
                         "version": p[5], "nbits": p[6], "ntime": p[7]}
             self.net_diff = DIFF1 / nbits_to_target(p[6])
-            if p[8] or True:                      # always switch to the newest job
-                self.gen += 1
-                self.give_all()
+            self.gen += 1                         # always switch to the newest job...
+            if fresh:                             # ...but if the block is the same one, what was found
+                self.oldest = self.gen            # on the job before still counts
+            self.give_all()
         elif method == "mining.set_difficulty":
             self.pool_diff = float(msg["params"][0])
             log.info("pool difficulty %g", self.pool_diff)
@@ -317,7 +471,9 @@ class Miner:
     def read_pool(self):
         try:
             data = self.sock.recv(65536)
-        except socket.timeout:
+        except socket.timeout as e:
+            if e.errno:                            # not "nothing yet": the line has died (see keep_checking)
+                raise
             return
         if not data:
             raise ConnectionError("pool closed the connection")
@@ -326,6 +482,27 @@ class Miner:
             line, self.buf = self.buf.split(b"\n", 1)
             if line.strip():
                 self.handle(json.loads(line))
+
+    def check_pool(self, main):
+        """Is this pool still giving us work? Guessing on an old block can't win, and a pool that has
+        gone quiet (or a line that has died) looks just like one with nothing new to say."""
+        now = time.monotonic()
+        if not self.job:
+            if now - self.connected_at > FIRST_JOB:
+                raise ConnectionError(f"no work after {FIRST_JOB} seconds")
+        elif now - self.job_at > QUIET:
+            raise PoolQuiet(f"nothing new for {int(now - self.job_at)} seconds")
+        if self.pool == main:
+            return
+        if self.main_back:
+            raise MainPoolBack(f"{main} is working again")
+        if now - self.main_at > MAIN_AGAIN:
+            self.main_at = now
+            threading.Thread(target=self.try_main, args=(main,), daemon=True).start()
+
+    def try_main(self, main):
+        if pool_works(main, self.user) and self.pool != main:
+            self.main_back = True
 
     def on_result(self, r):
         kind = r[0]
@@ -349,7 +526,8 @@ class Miner:
                 self.best["blocks"].append({"when": time.time(), "diff": diff, "job": job_id})
                 self._save_best()
                 log.warning("!!! BLOCK-LEVEL SHARE FOUND (difficulty %.6g) !!!", diff)
-            if diff >= self.pool_diff and gen == self.gen and self.connected:
+            winner = self.net_diff and diff >= self.net_diff and gen >= self.line       # always hand one of these in
+            if self.connected and (winner or (diff >= self.pool_diff and gen >= self.oldest)):
                 i = self.send("mining.submit", [self.user, job_id, en2, ntime, "%08x" % nonce])
                 self.pending[i] = "submit"
 
@@ -444,6 +622,7 @@ class Miner:
                 backoff = 5
                 while not self.stop:
                     self.read_pool()
+                    self.check_pool(self.pools[0])
                     while not self.results.empty():
                         self.on_result(self.results.get_nowait())
                     now = time.time()
@@ -457,6 +636,9 @@ class Miner:
                     if now - last_stats > 5:
                         self.write_stats()
                         last_stats = now
+                        if not all(p.is_alive() for p in self.procs):
+                            log.error("a core stopped guessing - restarting")
+                            self.stop = True
                     if self.conf_changed():
                         log.info("settings changed - restarting to use them")
                         self.stop = True
@@ -464,7 +646,8 @@ class Miner:
                         self._save_best()
                         last_save = now
             except (OSError, ConnectionError, ValueError) as e:
-                log.warning("pool problem: %s - retrying in %ds", e, backoff)
+                again = isinstance(e, (PoolQuiet, MainPoolBack))       # straight away, no waiting
+                log.warning("%s: %s - %s", self.pool or "pool problem", e, "reconnecting" if again else f"retrying in {backoff}s")
                 self.connected = False
                 self.job = None
                 self.end_trial(time.time() + 300)
@@ -473,6 +656,9 @@ class Miner:
                     self.sock and self.sock.close()
                 except OSError:
                     pass
+                if again:
+                    pool_i = pool_i if isinstance(e, PoolQuiet) else 0
+                    continue
                 pool_i += 1
                 end = time.time() + backoff
                 while time.time() < end and not self.stop:
