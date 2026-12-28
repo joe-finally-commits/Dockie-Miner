@@ -109,6 +109,17 @@ If the picture is upside down once it's in the case, tick **Turn the picture ups
   rolled back automatically. Settings and stats are always kept.
 * Power: about 2–3 W, a few pounds a year.
 
+## If an SD card dies
+Your other Dockies keep a copy of this one's records (guesses, closest guess, birthday, any wins). The
+status page says who has one, under **Machine → Records kept on**.
+1. Put a new card in the **same Pi** and install Dockie on it as usual (section 5).
+2. On its settings page, enter the **same Bitcoin address** as before, and its name.
+3. Leave it on with at least one other Dockie running. Its records come back by themselves in about five
+   minutes, and the status page says so.
+
+Settings and the PIN aren't copied, so you choose those again. With only one Dockie, there are two copies
+on its own card: that covers a power cut or a damaged file, but not a dead card.
+
 ## Troubleshooting
 | Problem | Fix |
 |---|---|

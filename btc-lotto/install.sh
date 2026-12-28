@@ -58,7 +58,7 @@ fi
 
 echo "==> Installing btc-lotto"
 install -m 755 "$HERE/miner.py" "$HERE/display.py" "$HERE/web.py" "$HERE/pico.py" "$APP/"
-install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$HERE/herd.py" "$APP/"
+install -m 644 "$HERE/moods.py" "$HERE/eyes.py" "$HERE/herd.py" "$HERE/records.py" "$APP/"
 install -m 755 "$HERE/updater.py" "$APP/"
 install -m 644 "$HERE/VERSION" "$APP/"
 

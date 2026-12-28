@@ -7,8 +7,12 @@ the settings page, and restarts itself (via systemd) when the config file change
 """
 import configparser, ctypes, glob, hashlib, json, logging, multiprocessing as mp, os, signal, socket, struct, sys, threading, time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import records  # noqa: E402
+
 DIFF1 = 0xFFFF * 2 ** 208
 FAST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fasthash.so")    # built by the installer
+HANDED = os.path.join(os.environ.get("BTC_LOTTO_WEB_DIR", "/var/lib/btc-lotto-web"), "restore.json")   # see records.py
 log = logging.getLogger("miner")
 
 
@@ -264,8 +268,13 @@ class Miner:
         os.makedirs(self.state_dir, exist_ok=True)
         os.makedirs(self.stats_dir, exist_ok=True)
         self.conf_path, self.conf_mtime, self.conf_snapshot = None, None, None
-        self.best = self._load_best()
+        self.best_path = os.path.join(self.state_dir, "best.json")
+        self.best, wrong = records.load(self.best_path)
+        if wrong:
+            log.warning("the saved records were damaged: %s", wrong if wrong != "damaged" else "starting again (and asking the other Dockies)")
         self.base = dict(self.best)
+        self.unsaved = None              # since when the records couldn't be saved to the card
+        self.handed_at = None
         self.started = time.time()
         self.hash_total = 0
         self.rate = 0.0
@@ -307,17 +316,6 @@ class Miner:
         self.history = self._load_history()
 
     # ---------- persistence ----------
-    def _load_best(self):
-        try:
-            with open(os.path.join(self.state_dir, "best.json")) as f:
-                b = json.load(f)
-        except Exception:
-            b = {}
-        for k, v in {"diff": 0.0, "when": None, "total_hashes": 0, "shares": 0, "rejected": 0,
-                     "uptime": 0, "bests": 0, "born": time.time(), "blocks": []}.items():
-            b.setdefault(k, v)
-        return b
-
     def lifetime(self):
         """Lifetime totals = what was saved before this run + this run."""
         return {"total_hashes": self.base["total_hashes"] + self.hash_total,
@@ -326,11 +324,36 @@ class Miner:
                 "uptime": self.base["uptime"] + (time.time() - self.started)}
 
     def _save_best(self):
+        """Never lets a worn-out card stop the mining: the page says so instead."""
         self.best.update(self.lifetime())
-        tmp = os.path.join(self.state_dir, "best.json.tmp")
-        with open(tmp, "w") as f:
-            json.dump(self.best, f)
-        os.replace(tmp, os.path.join(self.state_dir, "best.json"))
+        try:
+            records.save(self.best_path, self.best)
+            self.unsaved = None
+        except OSError as e:
+            if not self.unsaved:
+                log.error("couldn't save the records to the card: %s", e)
+            self.unsaved = self.unsaved or time.time()
+
+    def take_back(self):
+        """Copies of this Pi's records that the other Dockies kept (web.py collects them): carry on from those."""
+        try:
+            at = os.stat(HANDED).st_mtime_ns
+        except OSError:
+            return
+        if at == self.handed_at:
+            return
+        self.handed_at = at
+        for r in records.handed(HANDED):
+            now = dict(self.best, **self.lifetime())
+            new = records.carry_on(now, r)
+            if not new:
+                continue
+            for k in records.SUMS:
+                self.base[k] += new[k] - now[k]
+            self.best = new
+            self.block_found = bool(new["blocks"])
+            self._save_best()
+            log.info("carried on from the copy another Dockie kept: %d guesses in all", new["total_hashes"])
 
     def _load_history(self):
         try:
@@ -372,6 +395,9 @@ class Miner:
             "last_share": self.last_share, "block_found": self.block_found, "temp": self.temp,
             "blocks": len(self.best["blocks"]), "block_when": self.best["blocks"][-1]["when"] if self.best["blocks"] else None,
             "born": self.best["born"], "bests_count": self.best["bests"],
+            "life": self.best["life"], "was": self.best["was"], "restored": self.best.get("restored"), "unsaved": self.unsaved,
+            "block_list": [[w["when"], w.get("diff", 0)] for w in self.best["blocks"]],
+            "blocks_copied": sum(1 for w in self.best["blocks"] if w.get("copied")),
             "lifetime_hashes": self.lifetime()["total_hashes"], "lifetime_shares": self.lifetime()["shares"],
             "lifetime_rejected": self.lifetime()["rejected"], "lifetime_uptime": self.lifetime()["uptime"],
         }
@@ -514,22 +540,28 @@ class Miner:
                 self.give_work(r[1])
         elif kind == "find":
             _, idx, gen, job_id, en2, ntime, nonce, diff = r
-            if diff > self.best_session:
-                self.best_session = diff
-            if diff > self.best["diff"]:
-                self.best.update(diff=diff, when=time.time(), bests=self.best["bests"] + 1)
-                self.new_best_at = time.time()
-                self._save_best()
-                log.info("NEW PERSONAL BEST difficulty %.6g", diff)
-            if self.net_diff and diff >= self.net_diff:
-                self.block_found = True
-                self.best["blocks"].append({"when": time.time(), "diff": diff, "job": job_id})
-                self._save_best()
-                log.warning("!!! BLOCK-LEVEL SHARE FOUND (difficulty %.6g) !!!", diff)
             winner = self.net_diff and diff >= self.net_diff and gen >= self.line       # always hand one of these in
-            if self.connected and (winner or (diff >= self.pool_diff and gen >= self.oldest)):
-                i = self.send("mining.submit", [self.user, job_id, en2, ntime, "%08x" % nonce])
-                self.pending[i] = "submit"
+            try:                                 # to the pool first: a slow or broken card mustn't hold up a win
+                if self.connected and (winner or (diff >= self.pool_diff and gen >= self.oldest)):
+                    i = self.send("mining.submit", [self.user, job_id, en2, ntime, "%08x" % nonce])
+                    self.pending[i] = "submit"
+            finally:
+                self.note_find(diff, job_id)
+
+    def note_find(self, diff, job_id):
+        self.best_session = max(self.best_session, diff)
+        won = self.net_diff and diff >= self.net_diff
+        if won:
+            self.block_found = True
+            self.best["blocks"].append({"when": time.time(), "diff": diff, "job": job_id})
+            log.warning("!!! BLOCK-LEVEL SHARE FOUND (difficulty %.6g) !!!", diff)
+        best = diff > self.best["diff"]
+        if best:
+            self.best.update(diff=diff, when=time.time(), bests=self.best["bests"] + 1)
+            self.new_best_at = time.time()
+            log.info("NEW PERSONAL BEST difficulty %.6g", diff)
+        if won or best:
+            self._save_best()
 
     def conf_changed(self):
         """True only when a *mining* setting changed (renaming or rotating the screen doesn't
@@ -612,6 +644,7 @@ class Miner:
             self.cap = self.threads
 
     def run(self):
+        self._save_best()
         self.start_workers()
         backoff, pool_i = 5, 0
         last_stats = last_temp = 0
@@ -634,6 +667,7 @@ class Miner:
                         self.power_check(now)
                         last_temp = now
                     if now - last_stats > 5:
+                        self.take_back()
                         self.write_stats()
                         last_stats = now
                         if not all(p.is_alive() for p in self.procs):

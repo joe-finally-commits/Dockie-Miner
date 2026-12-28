@@ -119,5 +119,6 @@ def long_duration(sec):
 
 
 def wins(st):
-    """How many blocks Dockie has ever found."""
-    return int(st.get("blocks") or (1 if st.get("block_found") else 0))
+    """How many blocks Dockie has found that its owner might not know about yet. Ones that came back with
+    its old records (a new SD card) were celebrated at the time, so they don't count here."""
+    return int(st.get("blocks") or (1 if st.get("block_found") else 0)) - int(st.get("blocks_copied") or 0)

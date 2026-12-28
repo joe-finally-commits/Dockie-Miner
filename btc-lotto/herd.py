@@ -256,10 +256,12 @@ def _send_soon(data, times=3):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
             for _ in range(times):
                 try:
-                    s.sendto(data, ("255.255.255.255", PORT))
+                    for t in TARGETS:
+                        s.sendto(data, (t, PORT))
                 except OSError:
                     pass
-                time.sleep(1.5)
+                if times > 1:
+                    time.sleep(1.5)
             s.close()
         except OSError:
             pass
@@ -330,6 +332,37 @@ def _heard_alert(a):
         return False
 
 
+# ---- each Dockie keeps a copy of the others' records (records.py has the how and why) ----
+RECORDS_EVERY = 60
+_rec = {"get": None, "hook": None}
+
+
+def parse_records(data, ip):
+    """A message about records, if it's the right shape. Whether to believe it is for on_records to say."""
+    if len(data) > MAX_PACKET or not _from_home_network(ip):
+        return None
+    try:
+        m = json.loads(data.decode("utf-8", "strict"))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return None
+    if not isinstance(m, dict) or m.get("dockie") != 2 or m.get("ask") not in ("keep", "back"):
+        return None
+    pid = m.get("id")
+    return m if isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{16}", pid) else None
+
+
+def _heard_records(m):
+    with _lock:
+        peer = _peers.get(m["id"])
+    if m["id"] == _me or not peer or time.time() - peer["seen"] > GONE or not _rec["hook"]:
+        return
+    try:
+        for data in _rec["hook"](m) or []:
+            _send_soon(data, times=1)
+    except Exception:
+        pass
+
+
 def owned_by(own):
     """The Dockies (heard from lately) that pay into the same address as us."""
     with _lock:
@@ -379,8 +412,11 @@ def _listen(stop):
                 _heard_ask(pid)
             else:
                 a = parse_alert(data, addr[0])
+                m = None if a else parse_records(data, addr[0])
                 if a:
                     _heard_alert(a)
+                elif m:
+                    _heard_records(m)
     s.close()
 
 
@@ -439,8 +475,16 @@ def hello_for(st, name, version):
 def _shout(stop, get_stats, get_name, version, snap_path):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-    told = 0.0
+    told, kept = 0.0, time.monotonic() - RECORDS_EVERY + 2 * EVERY        # (let them get to know us first)
     while not stop.is_set():
+        if _rec["get"] and time.monotonic() - kept >= RECORDS_EVERY:
+            kept = time.monotonic()
+            try:
+                for data in _rec["get"]() or []:
+                    for t in TARGETS:
+                        s.sendto(data, (t, PORT))
+            except Exception:
+                pass
         if time.time() - told >= ALERT_EVERY:
             told = time.time()
             al = alert_packet()
@@ -595,12 +639,13 @@ def shared_status():
 
 
 def start(get_stats, get_name, state_dir, version="?", snap_path=None, get_shared=None, on_update=None,
-          get_alert=None, on_alert=None):
+          get_alert=None, on_alert=None, get_records=None, on_records=None):
     """Begin shouting and listening (and, given get_shared, looking after the shared address).
     Returns the stop flag (set it to stop)."""
     my_id(state_dir)
     _ask["hook"] = on_update
     _al.update(get=get_alert, hook=on_alert)
+    _rec.update(get=get_records, hook=on_records)
     stop = threading.Event()
     jobs = [lambda: _listen(stop), lambda: _shout(stop, get_stats, get_name, version, snap_path)]
     if get_shared:

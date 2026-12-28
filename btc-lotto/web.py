@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from moods import MOOD_WORDS, duration, human as short, long_duration, mood, odds, saying, wins, words  # noqa: E402
 from eyes import svg_eyes  # noqa: E402
 import herd  # noqa: E402
+import records  # noqa: E402
 from urllib.parse import parse_qs
 import urllib.request
 
@@ -1076,9 +1077,59 @@ def power_check(now=None):
     return False
 
 
+# ---- every Dockie keeps a copy of the others' records, and gives them back to a new card (records.py) ----
+_keep = {"k": None, "board": None}
+
+
+def keeper():
+    if not _keep["k"]:
+        _keep.update(k=records.Keeper(os.path.join(WEB_DIR, "copies.json")), board=records.board_id())
+    return _keep["k"]
+
+
+def records_out():
+    """This Dockie's own records, for the others to keep. Sent once a minute."""
+    c = load_cfg()
+    addr, k = c.get("miner", "address", fallback="").strip(), keeper()
+    r = records.pack(read_stats(c), c.get("display", "name", fallback="Dockie"), _keep["board"])
+    return [records.message("keep", herd._me, r, addr, k.names(), herd.MAX_PACKET)] if addr and r else []
+
+
+def records_in(m):
+    """Another Dockie's records, or a copy it kept of ours. Returns anything to send in answer."""
+    c = load_cfg()
+    addr, k = c.get("miner", "address", fallback="").strip(), keeper()
+    if not records.opened(m, addr):              # not sealed by one of ours
+        return []
+    st = read_stats(c) or {}
+    if m["ask"] == "back":
+        k.offered(m["r"], st, _keep["board"])
+        return []
+    if st.get("life") and st["life"][:8] in m["has"]:
+        k.holders[m["id"]] = time.monotonic()
+    return [records.message("back", herd._me, r, addr) for r in k.keep(m["r"])]
+
+
+def records_check():
+    c = load_cfg()
+    if herd_on(c) and herd._me:
+        keeper().hand_over(os.path.join(WEB_DIR, "restore.json"), read_stats(c), _keep["board"])
+        keeper().store()
+
+
+def copies_on():
+    """The Dockies that have said lately that they hold a copy of this one's records."""
+    now = time.monotonic()
+    return [p["name"] for p in herd.peers() if now - keeper().holders.get(p["id"], -1e9) < 600]
+
+
+def and_list(names):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def alert_watch():
     while True:
-        for check in (alert_check, quiet_check, hot_check, power_check):
+        for check in (alert_check, quiet_check, hot_check, power_check, records_check):
             try:
                 check()
             except Exception:
@@ -1560,6 +1611,19 @@ def status_page(csrf, rotated=False, seen=False, live=False, updating=False):
         msgs += (f'<div class="err"><b>Low power.</b> The Pi isn\'t getting enough volts, so it slows itself down. {doing} '
                  'To fix it properly, use a short, thick cable and the official Raspberry Pi power supply for this model.</div>')
 
+    safe = copies_on() if herd_on(c) else []
+    if st.get("unsaved") and not st.get("stale"):
+        msgs += (f'<div class="err"><b>The SD card may be wearing out.</b> {n} couldn\'t save its records to it. It\'s still '
+                 'guessing, but fit a new card soon. '
+                 + (f'Its records are safe on {html.escape(and_list(safe))}, and come back by themselves on a new card.' if safe else
+                    'There\'s no copy of its records on another Dockie yet.') + '</div>')
+    back = st.get("restored")
+    if isinstance(back, dict) and 0 <= time.time() - _n(back.get("at")) < 3 * 86400:
+        old = str(back.get("name") or "")
+        msgs += (f'<div class="ok"><b>Records restored.</b> Your other Dockies remembered this Pi, so {n} carried on from its '
+                 f'{html.escape(words(_n(back.get("total"))))} guesses instead of starting again.'
+                 + (f' It used to be called {html.escape(old)}: you can change its name in Settings.' if old and old != name else "") + '</div>')
+
     # ---- the big question: have we won? ----
     if st.get("block_found"):
         bw = st.get("block_when")
@@ -1680,7 +1744,8 @@ the same Bitcoin address.</p></div>"""
 
     machine = [("Pool", (st.get("pool") or "-").split(":")[0]),
                ("Practice guesses refused", f"{int(st.get('lifetime_rejected') or 0):,}"),
-               ("Born", time.strftime("%d %b %Y", time.localtime(born)) if born else "-")]
+               ("Born", time.strftime("%d %b %Y", time.localtime(born)) if born else "-"),
+               ("Records kept on", and_list(([] if st.get("unsaved") else ["its own card"]) + safe or ["nothing yet"]))]
     machine_html = "".join(f"<dt>{k}</dt><dd>{html.escape(v)}</dd>" for k, v in machine)
     machine_card = f"""<div class="card"><h2>Machine</h2><dl class="kv">{machine_html}</dl>
 <p class="hint">"Practice guesses" are easier guesses sent to the pool to prove {n} is really working. They don't win anything.</p></div>"""
@@ -2199,7 +2264,8 @@ def start_herd():
                                     WEB_DIR, VERSION, os.path.join(WEB_DIR, "herd.json"),
                                     get_shared=lambda: shared_name() if shared_on() else None,
                                     on_update=update_requested,
-                                    get_alert=alert_to_share, on_alert=alert_heard))
+                                    get_alert=alert_to_share, on_alert=alert_heard,
+                                    get_records=records_out, on_records=records_in))
 
 
 def main():

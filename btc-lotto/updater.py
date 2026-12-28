@@ -25,7 +25,7 @@ FLAG = "/var/lib/btc-lotto-web/update-now"          # the web page's "Install no
 CHECK_FLAG = "/var/lib/btc-lotto-web/check-now"     # dropped when someone logs in: just look, don't install
 SERVICES = ["btc-lotto-miner", "btc-lotto-web", "btc-lotto-display", "btc-lotto-pico"]
 MAX_DOWNLOAD = 20 * 1024 * 1024
-NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "herd.py", "updater.py", "pico.py", "VERSION"]
+NEEDED = ["install.sh", "miner.py", "display.py", "web.py", "moods.py", "eyes.py", "herd.py", "records.py", "updater.py", "pico.py", "VERSION"]
 
 
 def log(msg):

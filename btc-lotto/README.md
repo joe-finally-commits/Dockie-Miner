@@ -24,6 +24,9 @@ finds a block, the reward (3.125 BTC + fees) goes to your address. The odds are 
   show "Update available" with an **Install now** button.
 * `herd.py` — finds other Dockies on the same home network (UDP broadcast on 54545, LAN only,
   read-only "here I am"); the web page adds up their speed, totals and odds.
+* `records.py` — keeps lifetime totals safe: two copies on the Pi's own card, and one on each of your other
+  Dockies. A new card in the same Pi (known by a scrambled form of its serial number) carries on from the
+  newest copy. Messages are sealed with a key made from your Bitcoin address, which is never sent.
 * `install.sh` — installs it all as services that start at boot (safe to re-run).
 
 ## Install
